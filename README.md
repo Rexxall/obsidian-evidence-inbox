@@ -29,7 +29,8 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 - **Knowledge cards:** raw archive only, research evidence (question, method, sample, conclusion, limits, evidence level), a Japan action card (Japanese name, place, price, booking, deadline, checked or not), or a creator insight card.
 - **No duplicates.** The same post imported three times stays one note; only the plugin-managed part is refreshed, and your card and notes are never touched.
 - **Honest failures.** Each link gets its own result (created, updated, partial, skipped, failed); one failure does not stop the batch, and a report is written for larger imports.
-- **Optional AI** with your own key and endpoint, off by default. Without it, everything except the AI draft still works.
+- **Optional AI**, off by default: OpenAI, Anthropic, Gemini, DeepSeek, Qwen and other services, a local model (Ollama, LM Studio), or Claude Code and Codex on this computer. The key lives in Obsidian's Keychain under a shared name, so a key saved for one of my plugins serves the others. Without AI, everything except the AI draft still works.
+- **Style the notes your way.** A *Note CSS class* setting adds a class to every note it writes, for your own CSS snippet.
 
 **Looks at home on a Mac.** The import window is a translucent glass sheet over your note; lists and settings are solid grouped rows, like System Settings. It follows your theme, light or dark, and your accent colour. With *Reduce transparency* or *Increase contrast* turned on in macOS, the glass becomes solid; with *Reduce motion*, nothing animates.
 
@@ -57,7 +58,7 @@ Evidence Inbox only goes online when you press **Preview** or **Import**, and on
 | --- | --- |
 | `xiaohongshu.com`, `rednote.com`, `xhslink.com`, `xhslink.cn`, `xhs.cn` | Read the public page of each link you pasted, and follow its short-link redirect. Pages are read one at a time, about a second apart. |
 | `*.xhscdn.com` | Download the post's images, only if you keep **Save images locally** on. |
-| The AI endpoint you configure | Only if you turn AI on and pick an AI card. Off by default; no endpoint is contacted until you set one. |
+| The AI service you choose | Only if you turn AI on and pick an AI card. Off by default. With Claude Code or Codex, the request goes through that program on this computer. |
 
 There is no telemetry, no account, no payment and no background sync. Nothing is read from outside your vault.
 
@@ -67,7 +68,7 @@ There is no telemetry, no account, no payment and no background sync. Nothing is
 - **No background activity.** It only fetches when you press import.
 - **Only Xiaohongshu, only HTTPS.** Every redirect is checked again for the host and path; addresses are resolved first and private or reserved IPs are refused; the connection is pinned to the checked address so DNS cannot be switched in between.
 - **Size and type limits** on pages and images (MIME type, file signature, 15 MB).
-- **AI** receives only the selected note's title, author, tags, text and your goal, never images or other notes. The key is kept in Obsidian's SecretStorage, not in `data.json`.
+- **AI** receives only the selected note's title, author, tags, text and your goal, never images or other notes. The key is kept in Obsidian's Keychain (SecretStorage), not in `data.json`.
 
 Only archive content you are entitled to keep, and keep the source link.
 
@@ -84,6 +85,15 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 `styles.css` is generated. Edit `styles/plugin.css` (or the shared `styles/apple-kit.css`, the same in all of my plugins) and run `pnpm run styles`.
 
 ## Changelog
+
+**0.4.0**
+
+- Twelve AI services built in, with one Keychain key shared across plugins; errors name the service and the next step; old settings move over on first start.
+- *Note CSS class* setting for the notes and reports the plugin writes.
+- Duplicate check reads the metadata cache, so the first import in a large vault no longer stalls.
+- Serif progress count (can be turned off); clearer segmented controls in dark themes.
+
+Full notes in [CHANGELOG.md](CHANGELOG.md).
 
 **0.3.0**
 
@@ -107,7 +117,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
 ## Status
 
-`0.3.0 beta`. 59 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
+`0.4.0 beta`. 77 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
 
 ## License
 
@@ -219,14 +229,9 @@ knowledge_template: "raw | research | japan | creator"
 
 ## 可选 AI 与隐私
 
-AI 默认关闭，也不预设模型。只有同时满足以下条件，导入弹窗才允许启用 AI：
+AI 默认关闭。可选 OpenAI、Anthropic、Gemini、DeepSeek、通义千问、Kimi、智谱、硅基流动、OpenRouter、本机的 Ollama 和 LM Studio、任意 OpenAI 兼容服务，以及本机装好的 Claude Code 和 Codex。在设置里打开 AI、选好服务并有可用的密钥后，导入弹窗才允许启用 AI。“检查”会列出这把密钥能用的模型，服务商提供时还显示余额。
 
-- 设置中主动启用；
-- 填写 API Key；
-- 填写 HTTPS Base URL（本机 `localhost` 允许 HTTP）；
-- 填写该服务实际支持的模型 ID。
-
-启用后只发送所选笔记的标题、作者、标签、正文和你填写的“当前目标”；不会发送图片、Cookie、分享参数或 Vault 其他笔记。API Key 使用 Obsidian `SecretStorage` 保存，不写入插件 `data.json`；设置页提供立即清除按钮。插件因此要求 Obsidian `1.13.0+`（设置页用 1.13 的声明式写法，能在 Obsidian 设置搜索里搜到）。
+启用后只发送所选笔记的标题、作者、标签、正文和你填写的“当前目标”；不会发送图片、Cookie、分享参数或 Vault 其他笔记。API Key 存在 Obsidian 钥匙串（`SecretStorage`）里，用共享名称（如 `openai-api-key`），在我的其他插件里存过一次就能直接用；不写入插件 `data.json`。插件因此要求 Obsidian `1.13.0+`（设置页用 1.13 的声明式写法，能在 Obsidian 设置搜索里搜到）。
 
 AI 输出始终标为“待核验”。它不是事实核验，也不会把平台内容自动伪装成你的个人结论。
 
@@ -279,7 +284,7 @@ pnpm run build
 ## 卸载
 
 1. 在 Obsidian `1.13.0+` 中禁用 Evidence Inbox；
-2. 如使用过 AI，在设置中先点“清除 API Key”；
+2. 如使用过 AI，且其他插件不再用这把密钥，到“设置 → 钥匙串”里删除它；
 3. 删除 `.obsidian/plugins/evidence-inbox/`；
 4. `Evidence Inbox/` 下的 Markdown、图片和报告不会自动删除，由你自行保留或整理。
 
@@ -291,5 +296,5 @@ pnpm run build
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。
 - 通信は、貼ったリンクの小紅書ページ（1 件ずつ、約 1 秒おき）、画像、任意で設定した AI だけです。小紅書の HTTPS だけに限り、リダイレクトのたびに宛先を確認し、内部ネットワークへの接続を拒否します。
-- AI は任意で、初期設定ではオフです。
+- AI は任意で、初期設定ではオフです。OpenAI、Anthropic、Gemini、DeepSeek などのほか、この PC の Claude Code や Codex も使えます。キーは Obsidian のキーチェーンに共通の名前で保存し、ほかのプラグインと共有できます。
 - 小紅書とは無関係の非公式ツールです。小紅書の利用規約はコンテンツの無断複製や自動収集を制限しています。自分で貼ったリンクを個人のメモとして残す用途に限り、大量収集や商用には使わないでください。

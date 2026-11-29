@@ -1,19 +1,14 @@
-<div align="center">
-
-# Evidence Inbox
-
-**Turn a saved Xiaohongshu post into a note you can check later: the original text, the images, the source link, and a card for what you take from it.**
-
-把“收藏了一条小红书”变成可核验、可连接、可行动的知识入口。
-
-[Features](#features) · [Install](#install) · [Network use](#network-use) · [Privacy and safety](#privacy-and-safety) · [How it works](#how-it-works) · [中文说明](#中文说明) · [日本語](#日本語)
-
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/preview-dark.jpg">
-  <img src="docs/screenshots/preview.jpg" width="860" alt="Import window: two posts ready to save and one link that could not be read">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.png">
+  <img src="assets/readme/hero-light.png" width="100%" alt="Evidence Inbox: an evidence bag tagged Exhibit 01 holding a saved post note with its source, made-up for this demo.">
 </picture>
 
-</div>
+<p align="center"><a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#network-use">Network use</a> · <a href="#privacy-and-safety">Privacy and safety</a> · <a href="#how-it-works">How it works</a> · <a href="#中文说明">中文说明</a> · <a href="#日本語">日本語</a></p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.svg">
+  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Evidence Inbox with a made-up post: paste share links and preview before anything is written; the note keeps the source and the original text; the original images and a card for what you take from it.">
+</picture>
 
 ## Why
 

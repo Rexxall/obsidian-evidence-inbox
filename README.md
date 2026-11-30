@@ -7,7 +7,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.svg">
-  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Evidence Inbox with a made-up post: paste share links and preview before anything is written; the note keeps the source and the original text; the original images and a card for what you take from it.">
+  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Evidence Inbox with a made-up post: paste share links into the import dialog; the note keeps the author and source link; the original image is saved in the note.">
 </picture>
 
 ## Why

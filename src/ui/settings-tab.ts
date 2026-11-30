@@ -1,7 +1,8 @@
-import { App, Notice, PluginSettingTab, SettingPage, type SettingDefinitionItem } from "obsidian";
+import { App, Notice, Platform, PluginSettingTab, SettingPage, apiVersion, type Setting, type SettingDefinitionItem } from "obsidian";
 import type EvidenceInboxPlugin from "../main";
 import type { EvidenceInboxSettings } from "../settings";
 import { KNOWLEDGE_TEMPLATES } from "../core/knowledge-templates";
+import { feedbackUrl, platformName, type FeedbackKind } from "../core/feedback";
 import { normalizeVaultFolder } from "../core/paths";
 import { AI_LANG } from "../ai/kit";
 import type { AiServiceSlot } from "../ai/migrate";
@@ -199,8 +200,27 @@ export class EvidenceInboxSettingTab extends PluginSettingTab {
             control: { type: "textarea", key: "userContext", rows: 5, placeholder: "例如：医学研究、日本生活、AI 产品开发……" }, visible: aiOn
           },
         ]
+      },
+      {
+        name: "反馈",
+        aliases: ["feedback", "bug", "issue", "问题", "建议"],
+        render: (setting) => this.renderFeedback(setting)
       }
     ];
+  }
+
+  /** The last row: report a problem or suggest a feature on GitHub, with only the three versions in the link. */
+  private renderFeedback(setting: Setting): void {
+    const row = setting.settingEl;
+    row.empty();
+    row.addClass("ei-feedback");
+    const env = { pluginVersion: this.owner.manifest.version, obsidianVersion: apiVersion, os: platformName(Platform) };
+    const link = (label: string, kind: FeedbackKind) => {
+      const button = row.createEl("button", { text: label, cls: "ei-feedback-link", attr: { type: "button" } });
+      button.addEventListener("click", () => { window.open(feedbackUrl("Rexxall/obsidian-evidence-inbox", kind, env)); });
+    };
+    link("报告问题", "bug");
+    link("功能建议", "feature");
   }
 
   /** Saves the AI slot changed on its own page and refreshes the entry's value and warning. */

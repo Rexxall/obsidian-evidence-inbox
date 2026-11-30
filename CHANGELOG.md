@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings end with two links, *Report a problem* and *Suggest a feature*. They open the GitHub issue form with the plugin version, Obsidian version and system filled in; nothing from your vault or settings is sent.
+
 ## 0.4.0
 
 - **Twelve AI services, one key for every plugin.** The AI service is rebuilt on the shared AI layer. OpenAI, Anthropic and Gemini come first, then DeepSeek, OpenRouter, Qwen, Kimi, Zhipu, SiliconFlow, Ollama, LM Studio, Claude Code and Codex on this computer, and any OpenAI-compatible server. The key is picked from Obsidian's Keychain under a shared name (`openai-api-key` …), so a key saved once serves every plugin. **Check** lists the models the key can use and shows the balance where the provider offers one; the model menu puts recommended picks first. New setups start on OpenAI `gpt-6-luna`. AI stays off until you switch it on.

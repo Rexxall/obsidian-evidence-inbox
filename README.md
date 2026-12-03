@@ -45,6 +45,12 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 3. **Settings → Community plugins**, reload, enable **Evidence Inbox**. Requires Obsidian desktop 1.13.0 or later.
 4. Click the inbox icon in the ribbon, or run **导入小红书公开链接**.
 
+## Use it from your AI agent
+
+[`skills/evidence-inbox/`](skills/evidence-inbox/) contains instructions for using this plugin from an agent.
+Copy the whole folder into `~/.claude/skills/` for Claude Code or `~/.codex/skills/` for Codex.
+In Obsidian desktop, enable **Settings → General → Command line interface**.
+
 ## Network use
 
 Evidence Inbox only goes online when you press **Preview** or **Import**, and only to these places:
@@ -177,6 +183,12 @@ pnpm run check   # 类型检查、测试、生产构建
 
 主页、专辑、私密/已删除笔记不是 v0.1 的支持对象。插件会如实报告失败，不会把“页面读取失败”伪装成成功的零条结果。
 
+## 让你的 AI agent 调用
+
+[`skills/evidence-inbox/`](skills/evidence-inbox/) 是给 agent 使用本插件的说明。
+把整个文件夹复制到 Claude Code 的 `~/.claude/skills/` 或 Codex 的 `~/.codex/skills/`。
+在 Obsidian 桌面版的「设置 → 常规」中启用「命令行界面」。
+
 ## 输出结构
 
 默认目录：
@@ -293,3 +305,9 @@ pnpm run build
 - 通信は、貼ったリンクの小紅書ページ（1 件ずつ、約 1 秒おき）、画像、任意で設定した AI だけです。小紅書の HTTPS だけに限り、リダイレクトのたびに宛先を確認し、内部ネットワークへの接続を拒否します。
 - AI は任意で、初期設定ではオフです。OpenAI、Anthropic、Gemini、DeepSeek などのほか、この PC の Claude Code や Codex も使えます。キーは Obsidian のキーチェーンに共通の名前で保存し、ほかのプラグインと共有できます。
 - 小紅書とは無関係の非公式ツールです。小紅書の利用規約はコンテンツの無断複製や自動収集を制限しています。自分で貼ったリンクを個人のメモとして残す用途に限り、大量収集や商用には使わないでください。
+
+### AI エージェントから使う
+
+[`skills/evidence-inbox/`](skills/evidence-inbox/) に、エージェントからこのプラグインを操作する手順があります。
+フォルダーごと、Claude Code なら `~/.claude/skills/`、Codex なら `~/.codex/skills/` にコピーしてください。
+Obsidian デスクトップ版の「設定 → 一般」でコマンドラインインターフェースを有効にしてください。

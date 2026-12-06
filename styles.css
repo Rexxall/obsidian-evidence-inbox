@@ -460,6 +460,277 @@
 .is-mobile .ap { --ap-blur: blur(16px) saturate(160%); --ap-blur-thin: blur(10px) saturate(150%); }
 .ap-list .ap-glass, .ap-group .ap-glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--ap-glass-solid); }
 
+/* ==========================================================================
+   Evidence Inbox — on top of the shared glass kit (styles/apple-kit.css).
+   The import window is a glass sheet; the lists inside it are solid content.
+   ========================================================================== */
+
+.evidence-inbox-modal {
+  width: min(880px, 92vw);
+}
+
+.evidence-inbox-modal .modal-content { display: grid; gap: var(--ap-s3); }
+.evidence-inbox-modal p { margin: 0; }
+
+.evidence-inbox-modal .ei-lead { font: var(--ap-callout); color: var(--ap-label-2); }
+
+.evidence-inbox-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 11rem;
+  resize: vertical;
+  padding: var(--ap-s3) var(--ap-s4);
+  border: 0;
+  border-radius: var(--ap-r-group);
+  background: var(--ap-page);
+  box-shadow: var(--ap-hair);
+  font: var(--ap-body);
+  font-family: var(--font-text, var(--ap-font));
+  color: var(--ap-label);
+}
+.evidence-inbox-input:focus { outline: none; box-shadow: 0 0 0 1px var(--ap-accent), 0 0 0 4px var(--ap-accent-tint); }
+
+/* Buttons in the sheet are capsules */
+.evidence-inbox-modal .ei-foot button,
+.evidence-inbox-modal .ei-item > button,
+.evidence-inbox-settings button:not(.clickable-icon) {
+  border-radius: var(--ap-r-pill);
+  padding-inline: var(--ap-s4);
+  box-shadow: none;
+}
+.evidence-inbox-modal .ei-foot button.mod-cta { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25); }
+
+/* Clipboard offer */
+.evidence-inbox-modal .ei-clip:empty { display: none; }
+.evidence-inbox-modal .ei-clip-chip {
+  height: auto;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--ap-r-pill);
+  background: var(--ap-accent-tint);
+  box-shadow: none;
+  color: var(--ap-accent);
+  font: 500 12px/16px var(--ap-font);
+  cursor: pointer;
+}
+.evidence-inbox-modal .ei-clip-chip:hover { background: color-mix(in srgb, var(--ap-accent) 22%, transparent); }
+
+/* Steps: three small capsules */
+.evidence-inbox-modal .ei-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--ap-s1);
+  font: var(--ap-subhead);
+  color: var(--ap-label-3);
+}
+.evidence-inbox-modal .ei-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  border-radius: var(--ap-r-pill);
+}
+.evidence-inbox-modal .ei-step-sep { width: 12px; height: 0.5px; background: var(--ap-sep); color: transparent; overflow: hidden; }
+.evidence-inbox-modal .ei-step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--ap-r-pill);
+  background: var(--ap-fill);
+  font: 600 10px/1 var(--ap-font);
+  color: var(--ap-label-2);
+}
+.evidence-inbox-modal .ei-step.is-current { background: var(--ap-fill); color: var(--ap-label); font-weight: 600; }
+.evidence-inbox-modal .ei-step.is-current .ei-step-n { background: var(--ap-accent); color: var(--ap-on-accent); }
+.evidence-inbox-modal .ei-step.is-done { color: var(--ap-label-2); }
+.evidence-inbox-modal .ei-step.is-done .ei-step-n { background: var(--ap-good); color: var(--ap-on-accent); }
+
+/* Footer: note on the left, actions on the right */
+.evidence-inbox-modal .ei-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ap-s2);
+  padding-top: var(--ap-s2);
+}
+.evidence-inbox-modal .ei-foot-note { margin-right: auto; font: var(--ap-subhead); color: var(--ap-label-2); }
+
+/* Progress */
+.evidence-inbox-modal .ei-progress { display: grid; gap: var(--ap-s3); }
+.evidence-inbox-modal .ei-progress-label { font: var(--ap-headline); }
+.evidence-inbox-modal .ei-count { font: var(--ap-subhead); color: var(--ap-label-2); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* Preview and results: one solid grouped list */
+.evidence-inbox-modal .ei-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: var(--ap-callout);
+  color: var(--ap-label-2);
+}
+.evidence-inbox-modal .ei-summary strong { color: var(--ap-label); font-variant-numeric: tabular-nums; }
+.evidence-inbox-modal .ei-muted { color: var(--ap-label-3); margin-left: auto; }
+
+.evidence-inbox-preview-list,
+.evidence-inbox-results {
+  max-height: 38vh;
+  overflow: auto;
+  border-radius: var(--ap-r-group);
+  background: var(--ap-page);
+  box-shadow: var(--ap-hair);
+}
+
+.evidence-inbox-modal .ei-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ap-s3);
+  min-height: 44px;
+  padding: var(--ap-s3) var(--ap-s4);
+  position: relative;
+}
+.evidence-inbox-modal .ei-item + .ei-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--ap-s4);
+  border-top: 0.5px solid var(--ap-sep);
+}
+.evidence-inbox-modal .ei-item.is-off .ei-meta,
+.evidence-inbox-modal .ei-item.is-off .ei-thumb { opacity: 0.5; }
+.evidence-inbox-modal .ei-item > button { flex: none; }
+
+/* Round check, like Reminders */
+.evidence-inbox-modal .ei-check {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border-radius: var(--ap-r-pill);
+  box-shadow: inset 0 0 0 1.5px var(--ap-label-3);
+  cursor: pointer;
+  transition: background var(--ap-fast) var(--ap-ease);
+}
+.evidence-inbox-modal .ei-check:checked { background: var(--ap-accent); box-shadow: none; }
+/* Obsidian draws the tick as a masked white box; keep it, sized to the round check */
+.evidence-inbox-modal .ei-check:checked::after {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  position: static;
+  background-color: var(--ap-on-accent);
+}
+.evidence-inbox-modal .ei-check:disabled { cursor: default; opacity: 0.4; }
+.evidence-inbox-modal .ei-check:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 2px; }
+.evidence-inbox-modal .ei-check-spacer { flex: none; width: 20px; }
+
+.evidence-inbox-modal .ei-thumb {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 52px;
+  border-radius: var(--ap-r-field);
+  background: var(--ap-group);
+  box-shadow: var(--ap-hair);
+  color: var(--ap-label-2);
+  line-height: 1.1;
+}
+.evidence-inbox-modal .ei-thumb.is-empty { background: none; box-shadow: inset 0 0 0 1px var(--ap-sep); }
+.evidence-inbox-modal .ei-thumb-count { font: 600 16px/18px var(--ap-font-round); color: var(--ap-label); font-variant-numeric: tabular-nums; }
+.evidence-inbox-modal .ei-thumb-unit { font: var(--ap-caption); }
+
+.evidence-inbox-modal .ei-meta { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.evidence-inbox-modal .ei-title { overflow: hidden; font: var(--ap-headline); text-overflow: ellipsis; white-space: nowrap; }
+.evidence-inbox-modal .ei-sub { font: var(--ap-subhead); color: var(--ap-label-2); }
+.evidence-inbox-modal .ei-excerpt {
+  overflow: hidden;
+  font: var(--ap-subhead);
+  color: var(--ap-label-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Where a note goes: one short grey line, the full path in the tooltip */
+.evidence-inbox-modal .ei-path {
+  overflow: hidden;
+  font: var(--ap-subhead);
+  color: var(--ap-label-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Options under the list: a grouped block */
+.evidence-inbox-modal .ei-options {
+  border-radius: var(--ap-r-group);
+  background: var(--ap-group);
+  box-shadow: var(--ap-hair);
+  overflow: hidden;
+}
+.modal.evidence-inbox-modal .ei-options .setting-item {
+  position: relative;
+  padding: var(--ap-s3) var(--ap-s4);
+  border: 0;
+}
+.evidence-inbox-modal .ei-options .setting-item + .setting-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--ap-s4);
+  border-top: 0.5px solid var(--ap-sep);
+}
+.evidence-inbox-modal .ei-options .setting-item-description { font: var(--ap-subhead); }
+
+/* Onboarding */
+.evidence-inbox-modal ol { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; font: var(--ap-body); }
+
+/* Settings */
+.evidence-inbox-settings .ei-settings-intro { margin-bottom: var(--ap-s3); }
+.evidence-inbox-settings .ei-code {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  user-select: all;
+}
+
+/* Generated note: who owns which part (reading view; content layer, no glass) */
+.ei-zone {
+  --ei-zone-color: var(--text-faint);
+  padding-left: 14px;
+  border-left: 2px solid color-mix(in srgb, var(--ei-zone-color) 55%, transparent);
+}
+.ei-zone-knowledge { --ei-zone-color: var(--interactive-accent); }
+.ei-zone-user { --ei-zone-color: var(--color-green); }
+
+.ei-zone-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 8px;
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+.ei-zone-name {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ei-zone-color) 14%, transparent);
+  font-weight: 600;
+  color: var(--ei-zone-color);
+}
+
+/* Serif numbers (on by default): the import progress count. The face comes from styles/ap-signature.css. */
+.evidence-inbox-modal.ap-signed .ei-count.ap-sig-num { font-size: 20px; line-height: 24px; color: var(--ap-label); }
+
 
 
 /* Feedback: the last row of the settings, two quiet links to the GitHub issue forms. */

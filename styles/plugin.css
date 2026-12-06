@@ -212,7 +212,7 @@
   box-shadow: var(--ap-hair);
   overflow: hidden;
 }
-.modal.evidence-inbox-modal .ei-options .setting-item {
+.modal.evidence-inbox-modal .ei-options .setting-item.setting-item {
   position: relative;
   padding: var(--ap-s3) var(--ap-s4);
   border: 0;

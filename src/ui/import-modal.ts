@@ -323,7 +323,8 @@ export class EvidenceImportModal extends Modal {
     thumb.createSpan({ cls: "ei-thumb-unit", text: "图" });
     const meta = row.createDiv({ cls: "ei-meta" });
     meta.createDiv({ cls: "ei-title", text: item.source.title });
-    meta.createDiv({ cls: "ei-sub", text: `${item.source.author} · ${item.source.images.length} 张图片 · ${item.source.sourceKind}` });
+    const kind = item.source.sourceKind === "video" ? " · 视频" : item.source.sourceKind === "image" ? " · 图文" : "";
+    meta.createDiv({ cls: "ei-sub", text: `${item.source.author} · ${item.source.images.length} 张图片${kind}` });
     const excerpt = item.source.body.slice(0, 180);
     meta.createDiv({ cls: "ei-excerpt", text: excerpt || "未提取到正文" });
     // Where it goes, in a few words; the full path is in the tooltip.

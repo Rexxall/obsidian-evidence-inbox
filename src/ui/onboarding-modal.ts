@@ -26,6 +26,10 @@ export class EvidenceInboxOnboardingModal extends Modal {
     });
     new Setting(contentEl)
       .addButton((button) => button.setButtonText("稍后再说").onClick(() => this.close()))
+      .addButton((button) => button.setButtonText("用示例试试").onClick(() => {
+        this.close();
+        this.owner.openImportModal("", true);
+      }))
       .addButton((button) => button.setButtonText("开始导入").setCta().onClick(() => {
         this.close();
         this.owner.openImportModal();

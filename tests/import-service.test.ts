@@ -6,6 +6,9 @@ import { EvidenceVaultWriter } from "../src/vault/vault-writer";
 import type { EvidenceSource, PreviewFailure, PreviewSuccess } from "../src/types";
 import type { HttpGateway, HttpBinaryResponse, HttpTextResponse } from "../src/network/http";
 import type { KnowledgeAi } from "../src/network/ai-client";
+import { parseXhsPage } from "../src/core/xhs-parser";
+import { MANAGED_END, MANAGED_START, USER_END, USER_START } from "../src/core/markdown";
+import { SAMPLE_PAGE_HTML, SAMPLE_URL, SampleHttpGateway } from "../src/core/sample";
 import { AiError, resolveProvider, type CompleteOptions } from "../src/vendor/rex-ai-kit/index";
 
 /** Stands in for the shared AI client: a key is present, replies come from `reply`. */
@@ -524,5 +527,50 @@ describe("batch import transaction", () => {
     );
     const path = batch.results[0]?.path ?? "";
     expect(textFiles.get(path)).toContain("OpenAI：服务有回复，但格式读不出来");
+  });
+});
+
+describe("bundled sample", () => {
+  it("is a page the normal parser reads in full", () => {
+    const parsed = parseXhsPage(SAMPLE_PAGE_HTML, { requestedUrl: SAMPLE_URL });
+    expect(parsed.extractionMethod).toBe("initial_state");
+    expect(parsed.title).toContain("示例");
+    expect(parsed.author).toContain("示例");
+    expect(parsed.body).toContain("虚构");
+    expect(parsed.tags).toEqual(expect.arrayContaining(["示例", "学习方法"]));
+    expect(parsed.images).toEqual([]);
+  });
+
+  it("answers only its own page and never goes online", async () => {
+    const gateway = new SampleHttpGateway();
+    await expect(gateway.getText("https://www.xiaohongshu.com/explore/67abc1230000000012345678")).rejects.toThrow();
+    await expect(gateway.getBinary()).rejects.toThrow();
+    await expect(gateway.postJson()).rejects.toThrow();
+  });
+
+  it("previews and saves like a real import, with both blocks and a sample mark", async () => {
+    const { app, textFiles, frontmatter } = fakeApp();
+    const settings = normalizeSettings({ captureFolder: "Inbox/示例目标" });
+    const previews = await EvidenceImportService.forSample(app, settings).preview([SAMPLE_URL]);
+    expect(previews).toHaveLength(1);
+    const item = previews[0]!;
+    if (item.kind !== "success") throw new Error("sample preview failed");
+    expect(item.source.sample).toBe(true);
+    expect(item.plannedPath.startsWith("Inbox/示例目标/")).toBe(true);
+    expect(textFiles.size).toBe(0);
+
+    const batch = await EvidenceImportService.forSample(app, settings)
+      .importPreviews(previews, { template: "creator", localizeImages: true, generateWithAi: false });
+    expect(batch.results[0]?.outcome).toBe("created");
+    const path = batch.results[0]!.path!;
+    expect(path.startsWith("Inbox/示例目标/")).toBe(true);
+    const content = textFiles.get(path)!;
+    expect(content).toContain(MANAGED_START);
+    expect(content).toContain(MANAGED_END);
+    expect(content).toContain("> [!info] 来源");
+    expect(content).toContain(`${USER_START}\n## 我的笔记`);
+    expect(content).toContain(USER_END);
+    expect(content).toMatch(/^sample: true$/m);
+    expect(frontmatter.get(path)?.sample).toBe(true);
   });
 });

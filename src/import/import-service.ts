@@ -19,6 +19,7 @@ import type { HttpGateway } from "../network/http";
 import { MediaDownloader, reuseExistingMedia } from "../network/media-downloader";
 import { XhsPublicClient } from "../network/xhs-client";
 import { EvidenceVaultWriter } from "../vault/vault-writer";
+import { SampleHttpGateway } from "../core/sample";
 
 export interface BatchImportResult {
   results: ImportResult[];
@@ -74,11 +75,17 @@ export class EvidenceImportService {
     private readonly settings: EvidenceInboxSettings,
     private readonly http: HttpGateway,
     private readonly ai: KnowledgeAi | null = null,
-    private readonly signal?: AbortSignal
+    private readonly signal?: AbortSignal,
+    private readonly sample = false
   ) {
     this.publicClient = new XhsPublicClient(http, signal);
     this.aiClient = ai ? new AiKnowledgeClient(ai, signal) : null;
     this.writer = new EvidenceVaultWriter(app, settings);
+  }
+
+  /** Reads the bundled sample page through the normal parser and writer, with no network and no AI. */
+  static forSample(app: App, settings: EvidenceInboxSettings, signal?: AbortSignal): EvidenceImportService {
+    return new EvidenceImportService(app, settings, new SampleHttpGateway(), null, signal, true);
   }
 
   private pause(ms: number): Promise<void> {
@@ -109,6 +116,7 @@ export class EvidenceImportService {
       this.assertActive();
       try {
         const source = await this.publicClient.fetchPublicNote(inputUrl);
+        if (this.sample) source.sample = true;
         const existing = await this.writer.inspectSource(source.sourceId);
         return {
           kind: "success",

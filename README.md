@@ -44,6 +44,7 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 2. Put them into `<your vault>/.obsidian/plugins/evidence-inbox/`.
 3. **Settings → Community plugins**, reload, enable **Evidence Inbox**. Requires Obsidian desktop 1.13.0 or later.
 4. Click the inbox icon in the ribbon, or run **导入小红书公开链接**.
+5. No link at hand? Press **用示例试试** in the welcome window or the import window to preview a made-up post offline. A saved sample is marked `sample: true`.
 
 ## Use it from your AI agent
 
@@ -169,6 +170,8 @@ pnpm run check   # 类型检查、测试、生产构建
 ```
 
 ## 第一次导入
+
+手边没有链接时，在欢迎窗口或导入窗口点“用示例试试”，离线预览一篇虚构笔记；保存后带 `sample: true`，方便删除。
 
 1. 从小红书复制一条公开笔记的分享文本；
 2. 打开 Evidence Inbox，粘贴分享文本并点“预览”；

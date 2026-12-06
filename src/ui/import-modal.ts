@@ -7,6 +7,7 @@ import { sanitizeDiagnostic } from "../core/security";
 import { EvidenceImportService, type BatchImportResult } from "../import/import-service";
 import { createObsidianPicker } from "./obsidian-picker";
 import { folderOf } from "../core/paths";
+import { SAMPLE_URL } from "../core/sample";
 
 const OUTCOME_LABELS: Record<ImportResult["outcome"], string> = {
   created: "已新建",
@@ -35,10 +36,17 @@ export class EvidenceImportModal extends Modal {
   private disposed = false;
   private controller: AbortController | null = null;
   private progressStep: 2 | 3 = 2;
+  /** The previews come from the bundled sample: no network, no AI. */
+  private sampleMode = false;
 
   private stage: "input" | "other" = "input";
 
-  constructor(app: App, private readonly owner: EvidenceInboxPlugin, initialText = "") {
+  constructor(
+    app: App,
+    private readonly owner: EvidenceInboxPlugin,
+    initialText = "",
+    private readonly startWithSample = false
+  ) {
     super(app);
     this.inputText = initialText.trim();
     this.template = owner.settings.defaultTemplate;
@@ -49,7 +57,8 @@ export class EvidenceImportModal extends Modal {
     this.disposed = false;
     this.modalEl.addClass("evidence-inbox-modal", "ap", "ap-modal");
     this.modalEl.toggleClass("ap-signed", this.owner.settings.serifNumbers);
-    this.renderInput();
+    if (this.startWithSample) void this.loadPreview(true);
+    else this.renderInput();
   }
 
   onClose(): void {
@@ -103,6 +112,8 @@ export class EvidenceImportModal extends Modal {
       this.close();
       this.owner.openOnboarding();
     });
+    const sample = foot.createEl("button", { text: "用示例试试" });
+    sample.addEventListener("click", () => void this.loadPreview(true));
     const preview = foot.createEl("button", { text: "预览", cls: "mod-cta" });
     preview.addEventListener("click", () => void this.loadPreview());
   }
@@ -148,9 +159,11 @@ export class EvidenceImportModal extends Modal {
     return foot;
   }
 
-  private async loadPreview(): Promise<void> {
+  private async loadPreview(sample = false): Promise<void> {
     if (this.busy) return;
-    const parsed = extractShareUrls(this.inputText, this.owner.settings.maxBatchSize);
+    const parsed = sample
+      ? { urls: [SAMPLE_URL], rejected: [], truncated: false }
+      : extractShareUrls(this.inputText, this.owner.settings.maxBatchSize);
     if (parsed.urls.length === 0) {
       new Notice("没有找到受支持的小红书链接。");
       return;
@@ -158,17 +171,13 @@ export class EvidenceImportModal extends Modal {
     if (parsed.rejected.length) new Notice(`已忽略 ${parsed.rejected.length} 条非小红书链接。`);
     if (parsed.truncated) new Notice(`本批只预览前 ${this.owner.settings.maxBatchSize} 条唯一链接。`);
     this.busy = true;
+    this.sampleMode = sample;
+    if (sample) this.generateWithAi = false;
     const controller = new AbortController();
     this.controller = controller;
     this.progressStep = 2;
     this.renderProgress("正在读取公开页面", 0, parsed.urls.length);
-    const service = new EvidenceImportService(
-      this.app,
-      this.owner.settings,
-      this.owner.http,
-      this.owner.ai,
-      controller.signal
-    );
+    const service = this.createService(controller.signal);
     try {
       this.previews = await service.preview(parsed.urls, (progress) => {
         this.renderProgress(progress.label, progress.completed, progress.total);
@@ -189,6 +198,12 @@ export class EvidenceImportModal extends Modal {
       if (this.controller === controller) this.controller = null;
       this.busy = false;
     }
+  }
+
+  private createService(signal: AbortSignal): EvidenceImportService {
+    return this.sampleMode
+      ? EvidenceImportService.forSample(this.app, this.owner.settings, signal)
+      : new EvidenceImportService(this.app, this.owner.settings, this.owner.http, this.owner.ai, signal);
   }
 
   private renderProgress(label: string, completed: number, total: number): void {
@@ -257,10 +272,12 @@ export class EvidenceImportModal extends Modal {
         this.localizeImages = value;
       }));
 
-    const aiReady = this.owner.aiReady();
+    const aiReady = this.owner.aiReady() && !this.sampleMode;
     const aiSetting = new Setting(options)
       .setName("用 AI 生成知识卡")
-      .setDesc(aiReady
+      .setDesc(this.sampleMode
+        ? "示例不调用 AI。"
+        : aiReady
         ? "会把标题、作者、标签、正文和设置中的“我的当前目标”发送到所选 AI 服务；图片不发送。"
         : "AI 默认关闭。需要先在插件设置中启用，并在“AI 服务”里选好服务商、密钥和模型。")
       .addToggle((toggle) => toggle
@@ -335,13 +352,7 @@ export class EvidenceImportModal extends Modal {
     };
     this.progressStep = 3;
     this.renderProgress("正在保存", 0, selectedPreviews.length);
-    const service = new EvidenceImportService(
-      this.app,
-      this.owner.settings,
-      this.owner.http,
-      this.owner.ai,
-      controller.signal
-    );
+    const service = this.createService(controller.signal);
     try {
       const batch = await service.importPreviews(selectedPreviews, options, (progress) => {
         this.renderProgress(progress.label, progress.completed, progress.total);

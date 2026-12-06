@@ -24,6 +24,8 @@ export interface EvidenceSource {
   capturedAt: string;
   warnings: string[];
   extractionMethod: "initial_state" | "open_graph";
+  /** The bundled made-up post; written as `sample: true` so it is easy to find and delete. */
+  sample?: boolean;
 }
 
 export interface KnowledgeClaim {

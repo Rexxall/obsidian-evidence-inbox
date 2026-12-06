@@ -10,7 +10,7 @@ export const KNOWLEDGE_END = "<!-- evidence-inbox:knowledge:user-owned:end -->";
 export const USER_START = "<!-- evidence-inbox:user:start -->";
 export const USER_END = "<!-- evidence-inbox:user:end -->";
 
-function yamlString(value: string): string {
+function yamlString(value: string | boolean): string {
   return JSON.stringify(value);
 }
 
@@ -76,7 +76,7 @@ function renderKnowledgeCard(card: KnowledgeCard): string {
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
 }
 
-export function managedFrontmatter(input: WriteNoteInput): Record<string, string | string[]> {
+export function managedFrontmatter(input: WriteNoteInput): Record<string, string | string[] | boolean> {
   return {
     evidence_inbox_version: "1",
     platform: input.source.platform,
@@ -92,7 +92,8 @@ export function managedFrontmatter(input: WriteNoteInput): Record<string, string
     ai_status: input.aiState,
     knowledge_template: input.template,
     source_tags: input.source.tags,
-    tags: ["evidence-inbox", "source/xiaohongshu", ...input.source.tags]
+    tags: ["evidence-inbox", "source/xiaohongshu", ...input.source.tags],
+    ...(input.source.sample ? { sample: true } : {})
   };
 }
 

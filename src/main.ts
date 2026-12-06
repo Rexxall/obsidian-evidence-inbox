@@ -59,13 +59,14 @@ export default class EvidenceInboxPlugin extends Plugin {
     this.importModal = null;
   }
 
-  openImportModal(initialText = ""): void {
+  /** `sample` opens straight on the preview of the bundled made-up post. */
+  openImportModal(initialText = "", sample = false): void {
     if (this.importModal) {
       if (initialText && this.importModal.appendInput(initialText)) return;
       new Notice("导入窗口已经开着，请先完成当前操作。");
       return;
     }
-    this.importModal = new EvidenceImportModal(this.app, this, initialText);
+    this.importModal = new EvidenceImportModal(this.app, this, initialText, sample);
     this.importModal.open();
   }
 

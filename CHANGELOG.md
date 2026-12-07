@@ -2,6 +2,7 @@
 
 ## 0.4.2
 
+- **Pages and images download again.** Since 0.4.1, Obsidian versions with a newer Node could fail to download pages and images with *Invalid IP address*. The plugin still checks that each address is public; it now answers Node in the form it asks for.
 - **The import window looks right again.** 0.4.1 lost its styles when the feedback links were added, so the steps, the paste box and the preview list showed up unstyled. They are back.
 - **Try it with a sample** (*用示例试试* in the import window): a made-up post is previewed offline, with no link, no network and no AI, so you can see the preview and the note before pasting anything.
 - The first and last rows of the import options keep their spacing instead of touching the edge of the group.

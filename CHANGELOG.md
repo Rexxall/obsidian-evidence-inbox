@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Links load again.** Since Obsidian moved to a newer Node, every page and image request failed with "Invalid IP address: undefined". The pinned address is now handed over in the form Node asks for; the private-address checks are unchanged.
+- **See what you pasted before Preview.** Each link in the paste box gets a numbered slip: a note, a short link, a duplicate, or left out with the reason (not a Xiaohongshu link, a profile page, a search page, over the batch limit). Preview shows how many it will read.
+- **Saved notes read like the post.** The file is named after the post title (no 24-character ID; a second post with the same title gets "-2"). The note opens with one source line (author, published date, link to the original, when it was saved) instead of a repeated title and an ISO timestamp. Post text keeps its own punctuation instead of backslashes, and the repeated tag line is gone. Dates are written as dates Obsidian recognises.
+- **Tidy properties** (on by default): the properties panel of an imported note shows the source, author, dates and tags; the source ID and import statuses stay in the file and in source mode.
+- Images that could not be saved are listed in one note with the reason for each and what happens next, instead of one warning per image.
+- A deleted or private post is reported as such, instead of a generic parsing error.
+- A refresh is skipped when the source region's end marker was moved below your card or notes, so they can no longer be overwritten.
+- The sample post has two pictures, so the first note shows saved images.
+- New vaults start on **仅原始归档** (plain archive) instead of the creator card; existing settings are kept.
+
 ## 0.4.2
 
 - **The import window looks right again.** 0.4.1 lost its styles when the feedback links were added, so the steps, the paste box and the preview list showed up unstyled. They are back.

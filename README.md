@@ -17,6 +17,7 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 ## Features
 
 - **Paste 1–10 share texts or links**: `xhslink` and `xhs.cn` short links, `xiaohongshu.com` or `rednote.com` note pages (`/explore/…`, `/discovery/item/…`, and notes opened from a profile or search page). Nothing is written until you have previewed them.
+- **See it before Preview.** Every pasted link gets a numbered slip; links that cannot be imported say why (not Xiaohongshu, a profile page, a duplicate).
 - **Clipboard offer.** When the import window opens and the clipboard holds supported links, a chip offers to add them. It never fills anything on its own.
 - **Open from elsewhere.** `obsidian://evidence-inbox?url=<encoded link>` opens the import window with the link filled in, for Shortcuts, Raycast or a browser bookmarklet. Nothing is fetched until you press Preview.
 - **Preview** title, author, excerpt, number of images, whether you already have it, and where it will be saved.
@@ -25,6 +26,7 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 - **No duplicates.** The same post imported three times stays one note; only the plugin-managed part is refreshed, and your card and notes are never touched.
 - **Honest failures.** Each link gets its own result (created, updated, partial, skipped, failed); one failure does not stop the batch, and a report is written for larger imports.
 - **Optional AI**, off by default: OpenAI, Anthropic, Gemini, DeepSeek, Qwen and other services, a local model (Ollama, LM Studio), or Claude Code and Codex on this computer. The key lives in Obsidian's Keychain under a shared name, so a key saved for one of my plugins serves the others. Without AI, everything except the AI draft still works.
+- **Notes that read like the post.** Named after the post title, opening with one source line (author, date, link to the original). *Tidy properties* (on by default) hides the source ID and import statuses from the properties panel.
 - **Style the notes your way.** A *Note CSS class* setting adds a class to every note it writes, for your own CSS snippet.
 
 **Looks at home on a Mac.** The import window is a translucent glass sheet over your note; lists and settings are solid grouped rows, like System Settings. It follows your theme, light or dark, and your accent colour. With *Reduce transparency* or *Increase contrast* turned on in macOS, the glass becomes solid; with *Reduce motion*, nothing animates.
@@ -132,6 +134,8 @@ MIT
 ## 现在能做什么
 
 - 接受分享文本、`xhslink.cn` / `xhslink.com` / `xhs.cn` 短链接，`xiaohongshu.com` 与 `rednote.com` 的 `/explore/<id>`、`/discovery/item/<id>` 公开笔记链接，以及从主页、搜索页点开的笔记链接（自动改写为 `/explore/<id>`）；
+- 粘贴后每条链接下面立刻出现一张编号签：能预览的标“可预览”，不能导入的写明原因（不是小红书链接、个人主页、重复等）；
+- 笔记以帖子标题命名，开头一行来源：作者、发布日期、原帖链接、保存时间；“只显示来源属性”（默认开）把来源 ID 和导入状态从属性栏收起；
 - 打开导入窗口时，如果剪贴板里有受支持的链接，会出现“填入”提示，不会自动填；
 - `obsidian://evidence-inbox?url=<编码后的链接>` 可从快捷指令、Raycast、浏览器书签唤起导入窗口并填好链接，仍需点“预览”才联网；
 - 页面逐条读取，每条之间停约一秒；
@@ -302,7 +306,8 @@ pnpm run build
 
 小紅書（RED）の公開投稿のリンクを貼ると、本文・画像・出典を Obsidian のノートとして保存するプラグインです。ログインはせず、アカウントの保存一覧も読みません。
 
-- 1〜10 件をまとめて貼り、保存前にプレビューで確認します。
+- 1〜10 件をまとめて貼り、保存前にプレビューで確認します。貼ったリンクごとに、取り込めるか・取り込めない理由がすぐ表示されます。
+- ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク）を置きます。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。
 - 通信は、貼ったリンクの小紅書ページ（1 件ずつ、約 1 秒おき）、画像、任意で設定した AI だけです。小紅書の HTTPS だけに限り、リダイレクトのたびに宛先を確認し、内部ネットワークへの接続を拒否します。

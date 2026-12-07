@@ -13,7 +13,7 @@ export interface SafeGetResponse {
   body: Uint8Array;
 }
 
-interface ResolvedAddress {
+export interface ResolvedAddress {
   address: string;
   family: 4 | 6;
 }
@@ -140,6 +140,21 @@ function decodedStream(response: Readable, contentEncoding: string): Readable {
   throw new Error("服务器返回了不受支持的压缩格式。");
 }
 
+type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | ResolvedAddress[], family?: number) => void;
+
+/**
+ * Answers every lookup with the address that was already checked, so DNS cannot change in between.
+ * Node 20+ (and Obsidian's Electron) connects with `autoSelectFamily`, which calls lookup with `all: true`
+ * and expects an array; answering with a single string there fails as "Invalid IP address: undefined".
+ */
+export function pinnedLookup(pinned: ResolvedAddress): (hostname: string, options: unknown, callback: LookupCallback) => void {
+  return (_hostname, options, callback) => {
+    const wantsAll = typeof options === "object" && options !== null && (options as { all?: unknown }).all === true;
+    if (wantsAll) callback(null, [{ address: pinned.address, family: pinned.family }]);
+    else callback(null, pinned.address, pinned.family);
+  };
+}
+
 async function oneRequest(
   url: URL,
   timeoutMs: number,
@@ -175,9 +190,7 @@ async function oneRequest(
         "accept-encoding": "gzip, deflate, br",
         "user-agent": "Mozilla/5.0 EvidenceInbox/0.3 (Obsidian desktop plugin)"
       },
-      lookup: ((_hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
-        callback(null, pinned.address, pinned.family);
-      }),
+      lookup: pinnedLookup(pinned),
       servername: url.hostname
     }, (response) => {
       const headers = normalizedHeaders(response.headers);

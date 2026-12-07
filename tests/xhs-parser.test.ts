@@ -103,6 +103,12 @@ describe("public XHS page parser", () => {
     expect(source.body).toContain("请登录");
   });
 
+  it("says a deleted or private post is gone, not that the page needs a login", () => {
+    const html = "<html><head><title>笔记不存在 - 小红书</title></head><body>你访问的笔记不见了</body></html>";
+    expect(() => parseXhsPage(html, { requestedUrl: `https://www.xiaohongshu.com/explore/${NOTE_ID}` }))
+      .toThrow("原帖已删除、设为私密，或分享链接已过期。");
+  });
+
   it("canonicalizes hexadecimal IDs and caps untrusted tag lengths", () => {
     const upperId = NOTE_ID.toUpperCase();
     const longTag = "标".repeat(200);

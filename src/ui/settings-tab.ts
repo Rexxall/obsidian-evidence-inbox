@@ -56,6 +56,9 @@ export class EvidenceInboxSettingTab extends PluginSettingTab {
       settings.userContext = String(value).trim().slice(0, 4_000);
     } else if (key === "serifNumbers") {
       settings.serifNumbers = value === true;
+    } else if (key === "tidyProperties") {
+      settings.tidyProperties = value === true;
+      this.owner.applyTidyProperties();
     } else if (key === "localizeImagesByDefault" || key === "aiEnabled") {
       settings[key] = Boolean(value);
     }
@@ -144,6 +147,12 @@ export class EvidenceInboxSettingTab extends PluginSettingTab {
             desc: "写进每篇导入笔记和报告的 cssclasses，让库里的 CSS 片段给它换样子；插件本身不带这个样式。留空就不加。",
             aliases: ["Note CSS class", "cssclasses"],
             control: { type: "text", key: "noteCssClass", placeholder: "例如 evidence-note" }
+          },
+          {
+            name: "只显示来源属性",
+            desc: "导入的笔记在属性栏只显示原帖链接、作者、日期和标签；来源 ID、导入状态这些插件自己用的属性仍在文件里，源码模式可见。",
+            aliases: ["properties", "属性", "frontmatter"],
+            control: { type: "toggle", key: "tidyProperties" }
           },
           {
             name: "数字用衬线",

@@ -33,9 +33,13 @@ export function safeFilename(value: string, fallback = "未命名", maxLength = 
   return [...(cleaned || fallback)].slice(0, maxLength).join("");
 }
 
+/**
+ * The post title is the file name, so the note's title reads like the post. Duplicates are found by
+ * `evidence_source_id`, not by name; two different posts with the same title get "-2" from the writer.
+ */
 export function stableNoteFilename(title: string, sourceId: string): string {
-  const suffix = safeFilename(sourceId, "source", 24);
-  return `${safeFilename(title, "未命名", 72)}--${suffix}.md`;
+  const fallback = `小红书笔记 ${safeFilename(sourceId, "source", 24).slice(-6)}`;
+  return `${safeFilename(title, fallback, 72)}.md`;
 }
 
 export function joinVaultPath(...parts: string[]): string {

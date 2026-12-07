@@ -15,7 +15,7 @@
 .evidence-inbox-input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 11rem;
+  min-height: 8.5rem;
   resize: vertical;
   padding: var(--ap-s3) var(--ap-s4);
   border: 0;
@@ -52,6 +52,42 @@
   cursor: pointer;
 }
 .evidence-inbox-modal .ei-clip-chip:hover { background: color-mix(in srgb, var(--ap-accent) 22%, transparent); }
+
+/* Paste slips: one numbered tag per link, before anything is fetched */
+.evidence-inbox-modal .ei-slips { display: grid; gap: 4px; margin-top: calc(-1 * var(--ap-s1)); }
+.evidence-inbox-modal .ei-slips.is-empty { display: none; }
+.evidence-inbox-modal .ei-slip {
+  display: grid;
+  grid-template-columns: 30px minmax(0, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--ap-s2);
+  padding: 5px var(--ap-s3);
+  border-radius: 8px;
+  background: var(--ap-fill);
+  font: var(--ap-subhead);
+  color: var(--ap-label-2);
+}
+.evidence-inbox-modal .ei-slip-no {
+  font: 600 12px/16px var(--font-monospace);
+  color: var(--ap-label-3);
+  text-align: right;
+}
+.evidence-inbox-modal .ei-slip.is-ready .ei-slip-no { color: var(--ap-label); }
+.evidence-inbox-modal .ei-slip-no.ap-sig-num { font-size: 15px; }
+.evidence-inbox-modal .ei-slip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  color: var(--ap-label);
+}
+.evidence-inbox-modal .ei-slip-note { min-width: 0; }
+.evidence-inbox-modal .ei-slip.is-out .ei-slip-note { color: color-mix(in srgb, var(--color-red) 70%, var(--ap-label)); }
+.evidence-inbox-modal .ei-slip.is-out,
+.evidence-inbox-modal .ei-slip.is-muted { background: transparent; padding-block: 3px; }
+.evidence-inbox-modal .ei-slip.is-out .ei-slip-label,
+.evidence-inbox-modal .ei-slip.is-muted .ei-slip-label { color: var(--ap-label-2); }
 
 /* Steps: three small capsules */
 .evidence-inbox-modal .ei-steps {
@@ -237,6 +273,38 @@
   font-size: var(--font-ui-smaller);
   user-select: all;
 }
+
+/* Generated note: the source line at the top, in the plugin's own evidence-bag green (a low-frequency place) */
+.callout[data-callout="ei-source"] {
+  --ei-bag: #3f6b45;
+  --callout-icon: lucide-paperclip;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius-m, 8px);
+  background: color-mix(in srgb, var(--ei-bag) 8%, transparent);
+  font-size: var(--font-ui-small);
+}
+.theme-dark .callout[data-callout="ei-source"] { --ei-bag: #8fc493; }
+.callout[data-callout="ei-source"] .callout-title { padding: 0; gap: 6px; color: var(--ei-bag); font-size: var(--font-ui-small); }
+.callout[data-callout="ei-source"] .callout-icon { color: var(--ei-bag); }
+.callout[data-callout="ei-source"] .callout-content { padding: 0; }
+.callout[data-callout="ei-source"] .callout-content p { margin: 2px 0 0; color: var(--text-muted); }
+
+/* Tidy properties: hide the plugin's own bookkeeping, only in the property panel of its notes.
+   :has() is scoped to the small properties list and matched by one attribute, so other notes pay nothing. */
+body.ei-tidy-properties .metadata-properties:has(> .metadata-property[data-property-key="evidence_inbox_version"]) > .metadata-property:is(
+  [data-property-key="evidence_inbox_version"],
+  [data-property-key="platform"],
+  [data-property-key="evidence_source_id"],
+  [data-property-key="source_title"],
+  [data-property-key="source_kind"],
+  [data-property-key="extraction_method"],
+  [data-property-key="capture_status"],
+  [data-property-key="media_status"],
+  [data-property-key="ai_status"],
+  [data-property-key="knowledge_template"],
+  [data-property-key="source_tags"]
+) { display: none; }
 
 /* Generated note: who owns which part (reading view; content layer, no glass) */
 .ei-zone {

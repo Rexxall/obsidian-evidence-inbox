@@ -20,6 +20,8 @@ export interface EvidenceInboxSettings {
   noteCssClass: string;
   /** The import progress count in Didot italic: the plugin's one signature detail. */
   serifNumbers: boolean;
+  /** Hide the properties the plugin keeps for itself (source ID, statuses) in the properties panel of its notes. */
+  tidyProperties: boolean;
   hasSeenOnboarding: boolean;
 }
 
@@ -28,13 +30,15 @@ export const DEFAULT_SETTINGS: EvidenceInboxSettings = {
   mediaFolder: "Evidence Inbox/Assets",
   reportFolder: "Evidence Inbox/Reports",
   localizeImagesByDefault: true,
-  defaultTemplate: "creator",
+  // A new vault starts on the plain archive: a saved post is the post, not a page of empty card headings.
+  defaultTemplate: "raw",
   maxBatchSize: 10,
   aiEnabled: false,
   ai: { ...DEFAULT_AI },
   userContext: "",
   noteCssClass: "",
   serifNumbers: true,
+  tidyProperties: true,
   hasSeenOnboarding: false
 };
 
@@ -63,6 +67,7 @@ export function normalizeSettings(value: unknown, configDir?: string): EvidenceI
     userContext: typeof loaded.userContext === "string" ? loaded.userContext.trim().slice(0, 4_000) : "",
     noteCssClass: typeof loaded.noteCssClass === "string" ? loaded.noteCssClass.trim() : "",
     serifNumbers: loaded.serifNumbers !== false,
+    tidyProperties: loaded.tidyProperties !== false,
     hasSeenOnboarding: booleanValue(loaded.hasSeenOnboarding, false)
   };
 }

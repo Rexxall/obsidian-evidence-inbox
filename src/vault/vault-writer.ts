@@ -2,9 +2,8 @@ import type { App, TFile } from "obsidian";
 import type { ImportOutcome, ImportResult, WriteNoteInput } from "../types";
 import type { EvidenceInboxSettings } from "../settings";
 import {
-  MANAGED_END,
-  MANAGED_START,
   managedFrontmatter,
+  managedRegion,
   mergeManagedBlock,
   renderManagedBlock,
   renderNewNote
@@ -93,7 +92,7 @@ export class EvidenceVaultWriter {
     const content = await this.app.vault.read(file);
     return {
       file,
-      managed: content.includes(MANAGED_START) && content.includes(MANAGED_END)
+      managed: managedRegion(content) !== null
     };
   }
 
@@ -128,7 +127,7 @@ export class EvidenceVaultWriter {
         return {
           outcome: "skipped",
           path: existing.path,
-          reason: "已有同源笔记，但没有 Evidence Inbox 管理标记；为保护原文已跳过更新。"
+          reason: "已有同源笔记，但来源区标记缺失或位置不对；为保护你的内容已跳过更新。"
         };
       }
       try {

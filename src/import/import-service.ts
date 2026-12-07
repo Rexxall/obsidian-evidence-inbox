@@ -169,7 +169,7 @@ export class EvidenceImportService {
         title: source.title,
         displayUrl: source.canonicalUrl,
         path: existing.file.path,
-        reason: "已有同源笔记但没有 Evidence Inbox 管理标记；未发起图片或 AI 请求，也未修改文件。",
+        reason: "已有同源笔记，但来源区标记缺失或位置不对；未发起图片或 AI 请求，也未修改文件。",
         warnings: []
       };
     }

@@ -2,15 +2,28 @@
 
 ## Unreleased
 
-- **Links load again.** Since Obsidian moved to a newer Node, every page and image request failed with "Invalid IP address: undefined". The pinned address is now handed over in the form Node asks for; the private-address checks are unchanged.
+**Note format change.** Notes saved from this version on use a new layout. Notes you already have are not renamed, moved or rewritten; importing the same post again refreshes only its source region and the property values, and keeps its file name, its property order, your card and your notes.
+
+What changes in new notes:
+
+| | Up to 0.4.2 | From this version |
+| --- | --- | --- |
+| File name | `<title>--<24-character ID>.md` | `<title>.md`; a different post with the same title gets `-2`. Duplicates are still found by `evidence_source_id`. |
+| Property order | Plugin bookkeeping first | What you read first: `source_url`, `source_author`, `published_at`, `captured_at`, `tags`, then `source_title` and the bookkeeping properties |
+| Dates | `captured_at` and `published_at` as ISO UTC (`2026-12-07T01:34:36.453Z`) | Local time Obsidian shows as a date: `published_at: 2026-12-06`, `captured_at: 2026-12-07T10:34:36` |
+| New property | — | `source_title`, the post title (the file name may be shortened or get `-2`) |
+| Default card in new vaults | Creator insight card | **仅原始归档** (plain archive). A vault that already has settings keeps its choice. |
+
+If you query these notes with Dataview or Bases: property names are unchanged, so queries keep working. Sorting or filtering on `captured_at` or `published_at` as text mixes the two date forms; compare them as dates (Dataview's `date(captured_at)`, Bases' date type) instead. A query on `file.name` that relied on the `--<ID>` suffix should use `evidence_source_id`.
+
 - **See what you pasted before Preview.** Each link in the paste box gets a numbered slip: a note, a short link, a duplicate, or left out with the reason (not a Xiaohongshu link, a profile page, a search page, over the batch limit). Preview shows how many it will read.
-- **Saved notes read like the post.** The file is named after the post title (no 24-character ID; a second post with the same title gets "-2"). The note opens with one source line (author, published date, link to the original, when it was saved) instead of a repeated title and an ISO timestamp. Post text keeps its own punctuation instead of backslashes, and the repeated tag line is gone. Dates are written as dates Obsidian recognises.
+- **Saved notes read like the post.** The note opens with one source line (author, published date, link to the original, when it was saved) instead of a repeated title and an ISO timestamp. Post text keeps its own punctuation instead of backslashes, and the repeated tag line is gone.
 - **Tidy properties** (on by default): the properties panel of an imported note shows the source, author, dates and tags; the source ID and import statuses stay in the file and in source mode.
 - Images that could not be saved are listed in one note with the reason for each and what happens next, instead of one warning per image.
 - A deleted or private post is reported as such, instead of a generic parsing error.
 - A refresh is skipped when the source region's end marker was moved below your card or notes, so they can no longer be overwritten.
 - The sample post has two pictures, so the first note shows saved images.
-- New vaults start on **仅原始归档** (plain archive) instead of the creator card; existing settings are kept.
+- Text in the plugin's windows follows the window's own colour, so themes that paint modals like paper stay readable in dark mode.
 
 ## 0.4.2
 

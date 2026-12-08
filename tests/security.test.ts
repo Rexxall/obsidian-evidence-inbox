@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isAllowedMediaUrl,
   isAllowedXhsPageUrl,
+  platformBlockMessage,
   safeAiEndpoint,
   sanitizeDiagnostic,
   stripUrlSecrets
@@ -64,5 +65,24 @@ describe("network and diagnostic safety", () => {
     expect(safeAiEndpoint("http://localhost:11434/v1")?.hostname).toBe("localhost");
     expect(safeAiEndpoint("http://10.0.0.4/v1")).toBeNull();
     expect(safeAiEndpoint("file:///tmp/model")).toBeNull();
+  });
+});
+
+describe("platform block redirects", () => {
+  it("names Xiaohongshu's login page as the platform refusing, with its numeric code only", () => {
+    const message = platformBlockMessage(
+      "https://www.rednote.com/website-login/error?redirectPath=https%3A%2F%2Fwww.rednote.com%2Fdiscovery%2Fitem%2Fabc%3Fxsec_token%3Dsecret&error_code=300011&error_msg=x&uuid=u"
+    );
+    expect(message).toContain("登录或验证页");
+    expect(message).toContain("300011");
+    expect(message).not.toContain("secret");
+    expect(platformBlockMessage("https://www.xiaohongshu.com/website-login/captcha")).toContain("登录或验证页");
+    expect(platformBlockMessage("https://www.xiaohongshu.com/login?error_code=12ab")).not.toContain("12ab");
+  });
+
+  it("leaves other redirects to the normal rule", () => {
+    expect(platformBlockMessage("https://evil.example/website-login/error?error_code=1")).toBeNull();
+    expect(platformBlockMessage("https://www.xiaohongshu.com/user/profile/abc")).toBeNull();
+    expect(platformBlockMessage("https://xhslink.com/website-login")).toBeNull();
   });
 });

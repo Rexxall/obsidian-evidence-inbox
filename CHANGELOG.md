@@ -6,6 +6,7 @@
 - **The import window looks right again.** 0.4.1 lost its styles when the feedback links were added, so the steps, the paste box and the preview list showed up unstyled. They are back.
 - **Try it with a sample** (*用示例试试* in the import window): a made-up post is previewed offline, with no link, no network and no AI, so you can see the preview and the note before pasting anything.
 - The first and last rows of the import options keep their spacing instead of touching the edge of the group.
+- When Xiaohongshu sends the request to its login or verification page, the preview says the platform did not let the anonymous visit through, with its numeric code, instead of *the redirect target is not allowed*. The plugin still does not log in or work around the check.
 - The preview names a post's type in Chinese (视频 or 图文) instead of showing `image`, `video` or `unknown`.
 
 ## 0.4.1

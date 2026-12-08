@@ -39,6 +39,28 @@ export function isAllowedXhsPageUrl(value: string): boolean {
   }
 }
 
+const XHS_BLOCK_PATH_PATTERN = /^\/(?:website-login|login|captcha|web-login)(?:\/|$)/i;
+
+/** Text shown when Xiaohongshu sends the request to its login or verification page instead of the post. */
+export const PLATFORM_BLOCK_MESSAGE = "小红书没有放行这次匿名访问，转到了登录或验证页";
+
+/**
+ * When a redirect lands on Xiaohongshu's own login, error or captcha page, the post was not refused by
+ * this plugin but by the platform. Returns a clear message (with the platform's numeric code, if any), else null.
+ */
+export function platformBlockMessage(value: string): string | null {
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || !XHS_PAGE_HOSTS.has(hostname) || XHS_SHORT_HOSTS.has(hostname)) return null;
+    if (!XHS_BLOCK_PATH_PATTERN.test(url.pathname)) return null;
+    const code = (url.searchParams.get("error_code") ?? "").match(/^\d{1,10}$/)?.[0];
+    return `${PLATFORM_BLOCK_MESSAGE}${code ? `（代码 ${code}）` : ""}。插件不登录，也不绕过验证。`;
+  } catch {
+    return null;
+  }
+}
+
 export function isAllowedMediaUrl(value: string): boolean {
   try {
     const url = new URL(value);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **No window opens by itself.** The quick start no longer appears on startup; open it from *使用说明* in the import window, the command palette or settings. It is also a smaller sheet.
+
 **Note format change.** Notes saved from this version on use a new layout. Notes you already have are not renamed, moved or rewritten; importing the same post again refreshes only its source region and the property values, and keeps its file name, its property order, your card and your notes.
 
 What changes in new notes:

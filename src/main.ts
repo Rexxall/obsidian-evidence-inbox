@@ -44,10 +44,7 @@ export default class EvidenceInboxPlugin extends Plugin {
       const text = [params.url, params.text].filter((value): value is string => typeof value === "string" && value.length > 0).join("\n");
       this.openImportModal(text);
     });
-    if (!this.settings.hasSeenOnboarding && typeof window !== "undefined") {
-      const timeout = window.setTimeout(() => this.openOnboarding(), 700);
-      this.register(() => window.clearTimeout(timeout));
-    }
+    // Nothing opens by itself on startup. The quick start stays one click away: the command, settings, and the import window.
   }
 
   async saveSettings(): Promise<void> {

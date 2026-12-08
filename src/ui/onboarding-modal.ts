@@ -8,7 +8,7 @@ export class EvidenceInboxOnboardingModal extends Modal {
 
   onOpen(): void {
     this.titleEl.setText("从来源到行动");
-    this.modalEl.addClass("evidence-inbox-modal", "ap", "ap-modal");
+    this.modalEl.addClass("evidence-inbox-modal", "ei-quick-start", "ap", "ap-modal");
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("p", {

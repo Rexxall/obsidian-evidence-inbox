@@ -6,6 +6,8 @@
 .evidence-inbox-modal {
   width: min(880px, 92vw);
 }
+/* The quick start is a short read, not a workspace: keep it a small sheet. */
+.evidence-inbox-modal.ei-quick-start { width: min(520px, 92vw); }
 
 .evidence-inbox-modal .modal-content { display: grid; align-content: start; gap: var(--ap-s3); }
 

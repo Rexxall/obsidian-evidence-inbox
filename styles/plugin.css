@@ -26,6 +26,8 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 8.5rem;
+  /* Caps themes that force a tall textarea in every modal (Blue Topaz: 18rem !important), so the slips and Preview stay in view. */
+  max-height: 12rem;
   resize: vertical;
   padding: var(--ap-s3) var(--ap-s4);
   border: 0;

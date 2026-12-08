@@ -25,6 +25,7 @@ export default class EvidenceInboxPlugin extends Plugin {
     // No network here: the client only sends requests from Check, Refresh or an import.
     this.ai = createAiClient(this.app.secretStorage, this.settings.modelCache);
     if (loaded && changed) await this.saveSettings();
+    this.applyTidyProperties();
     this.addSettingTab(new EvidenceInboxSettingTab(this.app, this));
     this.registerMarkdownPostProcessor((element, context) => decorateNoteZones(element, context));
     this.addRibbonIcon("inbox", "导入小红书笔记", () => this.openImportModal());
@@ -54,7 +55,13 @@ export default class EvidenceInboxPlugin extends Plugin {
     await this.saveData(this.settings);
   }
 
+  /** One class on body; the stylesheet hides the plugin's own properties only inside its notes' property panels. */
+  applyTidyProperties(): void {
+    document.body.toggleClass("ei-tidy-properties", this.settings.tidyProperties);
+  }
+
   onunload(): void {
+    document.body.removeClass("ei-tidy-properties");
     this.importModal?.cancelAndClose();
     this.importModal = null;
   }

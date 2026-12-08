@@ -17,6 +17,7 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 ## Features
 
 - **Paste 1–10 share texts or links**: `xhslink` and `xhs.cn` short links, `xiaohongshu.com` or `rednote.com` note pages (`/explore/…`, `/discovery/item/…`, and notes opened from a profile or search page). Nothing is written until you have previewed them.
+- **See it before Preview.** Every pasted link gets a numbered slip; links that cannot be imported say why (not Xiaohongshu, a profile page, a duplicate).
 - **Clipboard offer.** When the import window opens and the clipboard holds supported links, a chip offers to add them. It never fills anything on its own.
 - **Open from elsewhere.** `obsidian://evidence-inbox?url=<encoded link>` opens the import window with the link filled in, for Shortcuts, Raycast or a browser bookmarklet. Nothing is fetched until you press Preview.
 - **Preview** title, author, excerpt, number of images, whether you already have it, and where it will be saved.
@@ -25,6 +26,7 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 - **No duplicates.** The same post imported three times stays one note; only the plugin-managed part is refreshed, and your card and notes are never touched.
 - **Honest failures.** Each link gets its own result (created, updated, partial, skipped, failed); one failure does not stop the batch, and a report is written for larger imports.
 - **Optional AI**, off by default: OpenAI, Anthropic, Gemini, DeepSeek, Qwen and other services, a local model (Ollama, LM Studio), or Claude Code and Codex on this computer. The key lives in Obsidian's Keychain under a shared name, so a key saved for one of my plugins serves the others. Without AI, everything except the AI draft still works.
+- **Notes that read like the post.** Named after the post title, opening with one source line (author, date, link to the original). *Tidy properties* (on by default) hides the source ID and import statuses from the properties panel.
 - **Style the notes your way.** A *Note CSS class* setting adds a class to every note it writes, for your own CSS snippet.
 
 **Looks at home on a Mac.** The import window is a translucent glass sheet over your note; lists and settings are solid grouped rows, like System Settings. It follows your theme, light or dark, and your accent colour. With *Reduce transparency* or *Increase contrast* turned on in macOS, the glass becomes solid; with *Reduce motion*, nothing animates.
@@ -79,7 +81,7 @@ Only archive content you are entitled to keep, and keep the source link.
 ## How it works
 
 - Page data comes from the public page's embedded state, parsed as data (page scripts are never run); if that is missing, Open Graph tags are used and the note is marked `partial`.
-- Each note carries a stable 24-character source ID, used for file names and duplicate detection.
+- Each note carries a stable 24-character source ID (`evidence_source_id`), used for duplicate detection. The file is named after the post title; a different post with the same title gets `-2`.
 - The note body has three regions: plugin-managed source text, a knowledge card that becomes yours once created, and **My notes**, which is always yours.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
@@ -87,6 +89,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 `styles.css` is generated. Edit `styles/plugin.css` (or the shared `styles/apple-kit.css`, the same in all of my plugins) and run `pnpm run styles`.
 
 ## Changelog
+
+**Next version: note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
 
 **0.4.2**
 
@@ -142,6 +146,8 @@ MIT
 ## 现在能做什么
 
 - 接受分享文本、`xhslink.cn` / `xhslink.com` / `xhs.cn` 短链接，`xiaohongshu.com` 与 `rednote.com` 的 `/explore/<id>`、`/discovery/item/<id>` 公开笔记链接，以及从主页、搜索页点开的笔记链接（自动改写为 `/explore/<id>`）；
+- 粘贴后每条链接下面立刻出现一张编号签：能预览的标“可预览”，不能导入的写明原因（不是小红书链接、个人主页、重复等）；
+- 笔记以帖子标题命名，开头一行来源：作者、发布日期、原帖链接、保存时间；“只显示来源属性”（默认开）把来源 ID 和导入状态从属性栏收起；
 - 打开导入窗口时，如果剪贴板里有受支持的链接，会出现“填入”提示，不会自动填；
 - `obsidian://evidence-inbox?url=<编码后的链接>` 可从快捷指令、Raycast、浏览器书签唤起导入窗口并填好链接，仍需点“预览”才联网；
 - 页面逐条读取，每条之间停约一秒；
@@ -187,7 +193,7 @@ pnpm run check   # 类型检查、测试、生产构建
 2. 打开 Evidence Inbox，粘贴分享文本并点“预览”；
 3. 核对标题、作者、图片数量和保存路径；
 4. 选择知识卡：
-   - `仅原始归档`：完全不调用 AI；
+   - `仅原始归档`：完全不调用 AI（新库的默认选项）；
    - `研究证据卡`：研究问题、方法、样本、结论、局限、证据等级；
    - `日本行动卡`：日文名称、地点、价格、预约、截止日期、核验状态；
    - `创作者洞察卡`：用户痛点、选题价值、产品功能、内容素材；
@@ -213,20 +219,42 @@ Evidence Inbox/
 └── Reports/       # 多条或异常导入报告
 ```
 
-每篇来源笔记含有：
+笔记以帖子标题命名（`小红书/<标题>.md`；标题相同的另一篇帖子加 `-2`），属性按“人看的在前”排列：
 
 ```yaml
+source_url: "无查询参数的公开来源链接"
+source_author: "作者"
+published_at: "2026-12-06"            # 发布日期，本地时区
+captured_at: "2026-12-07T10:34:36"    # 保存时间，本地时区
+tags: ["evidence-inbox", "source/xiaohongshu", "来源话题"]
+source_title: "帖子原标题"
 evidence_inbox_version: "1"
 platform: "xiaohongshu"
 evidence_source_id: "公开笔记 ID"
-source_url: "无查询参数的公开来源链接"
-source_tags: ["来源原始标签"]
+source_kind: "image | video | unknown"
 extraction_method: "initial_state | open_graph"
 capture_status: "complete | partial"
 media_status: "complete | partial | skipped"
 ai_status: "complete | failed | disabled | not_requested"
 knowledge_template: "raw | research | japan | creator"
+source_tags: ["来源原始标签"]
 ```
+
+“只显示来源属性”开着时，`source_title` 及以下这些插件自用的属性在属性栏里收起，文件里照常保留。
+
+### 笔记格式变化（下一版）
+
+从下一版起新存的笔记换了格式；**已有的笔记不改名、不重排属性、不改写**。再次导入同一篇时，只刷新来源区和属性的值，文件名、属性顺序、知识卡和“我的笔记”都不动。
+
+| | 0.4.2 及以前 | 下一版起 |
+| --- | --- | --- |
+| 文件名 | `<标题>--<24 位 ID>.md` | `<标题>.md`，同名不同帖加 `-2`；去重仍按 `evidence_source_id` |
+| 属性顺序 | 插件自用的在前 | 人看的在前（见上） |
+| 日期 | `captured_at`、`published_at` 为 ISO UTC（`2026-12-07T01:34:36.453Z`） | 本地时区，Obsidian 认得的日期：`2026-12-06`、`2026-12-07T10:34:36` |
+| 新增属性 | 无 | `source_title`：帖子原标题（文件名可能被截短或带 `-2`） |
+| 新库默认知识卡 | 创作者洞察卡 | 仅原始归档；已有设置的库保持原来的选择 |
+
+用 Dataview 或 Bases 查这些笔记的：属性名没变，查询照常能用。按 `captured_at`、`published_at` 排序或筛选时，新旧两种日期写法混在一起，请当日期比较（Dataview 用 `date(captured_at)`，Bases 把属性类型设为日期），不要当文本比较；靠文件名里 `--<ID>` 找笔记的，改用 `evidence_source_id`。Obsidian 按最先见到的值决定属性类型，库里有旧笔记时，属性栏可能仍把 `captured_at` 显示成文本；想要日期选择器的，在属性名上右键把类型改成“日期和时间”。
 
 正文分成三个边界：
 
@@ -283,7 +311,8 @@ pnpm run build
 - URL/路径白名单、重定向逐跳校验、公开 IP 检查、批内去重与最大 10 条；
 - `window.__INITIAL_STATE__` 安全解析，不执行页面脚本；
 - 一致的 24 位公开来源 ID；Open Graph 回退明确标记为 `partial`；
-- 文件名始终保留来源 ID，长标题不碰撞；
+- 文件名就是帖子标题，同名不同帖加 `-2`；已有笔记再次导入不改名、不重排属性；
+- 只有全新安装默认“仅原始归档”，已有设置的库保持原来的知识卡；
 - 媒体域名、HTTPS、MIME、文件魔数和 15 MB 限制；
 - AI/网络错误脱敏；
 - 同一来源连续导入三次仍只有一份；
@@ -313,7 +342,9 @@ pnpm run build
 
 小紅書（RED）の公開投稿のリンクを貼ると、本文・画像・出典を Obsidian のノートとして保存するプラグインです。ログインはせず、アカウントの保存一覧も読みません。
 
-- 1〜10 件をまとめて貼り、保存前にプレビューで確認します。
+- 1〜10 件をまとめて貼り、保存前にプレビューで確認します。貼ったリンクごとに、取り込めるか・取り込めない理由がすぐ表示されます。
+- ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク）を置きます。
+- **次の版からノートの形式が変わります**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** Dataview や Bases では、日付を文字列ではなく日付として比べてください。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。
 - 通信は、貼ったリンクの小紅書ページ（1 件ずつ、約 1 秒おき）、画像、任意で設定した AI だけです。小紅書の HTTPS だけに限り、リダイレクトのたびに宛先を確認し、内部ネットワークへの接続を拒否します。

@@ -30,7 +30,7 @@ Neither command needs an active note. Have the user’s public share links or sh
 
 Use public share text or links as input, up to ten links per batch. An agent can prepare the text and fill the dialog. An existing or fabricated Markdown file does not trigger a fetch.
 
-A new capture is named e.g. `Evidence Inbox/小红书/Paper folds--0123456789abcdef01234567.md`. With default folders its first successfully downloaded JPEG would be `Evidence Inbox/Assets/0123456789abcdef01234567-01.jpg`. The post note embeds the local file or retains a remote reference with a warning if downloading fails.
+A new capture is named after the post title, e.g. `Evidence Inbox/小红书/Paper folds.md`; a different post with the same title gets `Paper folds-2.md`. Notes saved by 0.4.2 or earlier keep their `<title>--<ID>.md` name, so find a note by `evidence_source_id`, not by its file name. With default folders its first successfully downloaded JPEG would be `Evidence Inbox/Assets/0123456789abcdef01234567-01.jpg`. The post note embeds the local file or retains a remote reference with a warning if downloading fails.
 
 The following excerpt shows the identity and status fields of a fictional raw capture:
 
@@ -45,7 +45,7 @@ ai_status: not_requested
 knowledge_template: raw
 ```
 
-Other managed properties include `source_author`, `source_kind`, `extraction_method`, `captured_at`, optional `published_at`, `source_tags`, `tags` and optional `cssclasses`. Card templates are `research`, `japan` and `creator`; `raw` omits the generated card. Re-import finds the same source ID and refreshes the `evidence-inbox:managed` region. With approval, edit the existing user-owned knowledge region or add personal text inside the existing comment pair:
+Other managed properties include `source_title`, `source_author`, `source_kind`, `extraction_method`, `captured_at` (local `2026-12-07T10:34:36`; ISO UTC in notes from 0.4.2 or earlier), optional `published_at` (local `2026-12-06`), `source_tags`, `tags` and optional `cssclasses`. Card templates are `research`, `japan` and `creator`; `raw` omits the generated card. Re-import finds the same source ID and refreshes the `evidence-inbox:managed` region. With approval, edit the existing user-owned knowledge region or add personal text inside the existing comment pair:
 
 ```markdown
 <!-- evidence-inbox:user:start -->

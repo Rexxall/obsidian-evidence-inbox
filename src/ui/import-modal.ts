@@ -2,7 +2,7 @@ import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import type EvidenceInboxPlugin from "../main";
 import type { ImportOptions, ImportResult, KnowledgeTemplateId, PreviewItem } from "../types";
 import { KNOWLEDGE_TEMPLATES } from "../core/knowledge-templates";
-import { extractShareUrls } from "../core/urls";
+import { classifyShareInput, extractShareUrls, type ShareSlip } from "../core/urls";
 import { sanitizeDiagnostic } from "../core/security";
 import { EvidenceImportService, type BatchImportResult } from "../import/import-service";
 import { createObsidianPicker } from "./obsidian-picker";
@@ -100,10 +100,20 @@ export class EvidenceImportModal extends Modal {
     contentEl.createEl("p", { cls: "ei-lead", text: "粘贴分享文本或 1–10 条链接，每行一条。" });
     const textarea = contentEl.createEl("textarea", {
       cls: "evidence-inbox-input",
-      attr: { rows: "9", placeholder: "粘贴小红书分享文本或链接，每行一条……" }
+      attr: { rows: "6", placeholder: "粘贴小红书分享文本或链接，每行一条……" }
     });
     textarea.value = this.inputText;
-    textarea.addEventListener("input", () => { this.inputText = textarea.value; });
+    const slipsEl = contentEl.createDiv({ cls: "ei-slips", attr: { "aria-live": "polite" } });
+    let frame = 0;
+    textarea.addEventListener("input", () => {
+      this.inputText = textarea.value;
+      // One update per frame however fast the paste or typing comes in.
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        this.renderSlips(slipsEl);
+      });
+    });
     const detected = contentEl.createDiv({ cls: "ei-clip" });
     void this.offerClipboard(detected, textarea);
     const foot = this.renderFoot("预览阶段不会写入 Vault · 不登录账号，不读收藏");
@@ -116,6 +126,39 @@ export class EvidenceImportModal extends Modal {
     sample.addEventListener("click", () => void this.loadPreview(true));
     const preview = foot.createEl("button", { text: "预览", cls: "mod-cta" });
     preview.addEventListener("click", () => void this.loadPreview());
+    this.previewButton = preview;
+    this.renderSlips(slipsEl);
+  }
+
+  private previewButton: HTMLButtonElement | null = null;
+
+  /** One numbered slip per link: the ones Preview will read, and for the rest the reason, before anything is fetched. */
+  private renderSlips(holder: HTMLElement): void {
+    const { slips, ready } = classifyShareInput(this.inputText, this.owner.settings.maxBatchSize);
+    holder.empty();
+    holder.toggleClass("is-empty", slips.length === 0);
+    if (this.previewButton) {
+      this.previewButton.setText(ready ? `预览 ${ready} 条` : "预览");
+      this.previewButton.disabled = ready === 0;
+    }
+    let number = 0;
+    for (const slip of slips) {
+      const usable = slip.kind === "note" || slip.kind === "short";
+      if (usable) number += 1;
+      this.renderSlip(holder, slip, usable ? number : 0);
+    }
+  }
+
+  private renderSlip(holder: HTMLElement, slip: ShareSlip, number: number): void {
+    const usable = number > 0;
+    const row = holder.createDiv({ cls: `ei-slip ${usable ? "is-ready" : slip.kind === "duplicate" ? "is-muted" : "is-out"}` });
+    const tag = row.createSpan({ cls: "ei-slip-no", text: usable ? String(number).padStart(2, "0") : "—" });
+    tag.toggleClass("ap-sig-num", usable && this.owner.settings.serifNumbers);
+    if (slip.label) row.createSpan({ cls: "ei-slip-label", text: slip.label, attr: { title: slip.label } });
+    row.createSpan({
+      cls: "ei-slip-note",
+      text: usable ? (slip.kind === "short" ? "短链 · 预览时展开" : "可预览") : slip.reason
+    });
   }
 
   /** Offers, never fills on its own: links found on the clipboard are added only when the chip is clicked. */
@@ -135,6 +178,7 @@ export class EvidenceImportModal extends Modal {
     chip.addEventListener("click", () => {
       this.inputText = [this.inputText.trim(), text.trim()].filter(Boolean).join("\n");
       textarea.value = this.inputText;
+      textarea.dispatchEvent(new Event("input"));
       holder.empty();
       textarea.focus();
     });
@@ -168,7 +212,7 @@ export class EvidenceImportModal extends Modal {
       new Notice("没有找到受支持的小红书链接。");
       return;
     }
-    if (parsed.rejected.length) new Notice(`已忽略 ${parsed.rejected.length} 条非小红书链接。`);
+    if (parsed.rejected.length) new Notice(`已忽略 ${parsed.rejected.length} 条不能导入的链接。`);
     if (parsed.truncated) new Notice(`本批只预览前 ${this.owner.settings.maxBatchSize} 条唯一链接。`);
     this.busy = true;
     this.sampleMode = sample;
@@ -332,7 +376,7 @@ export class EvidenceImportModal extends Modal {
     if (item.duplicatePath && item.duplicateManaged) {
       meta.createDiv({ cls: "ei-sub", text: "只刷新来源区；现有知识卡、“我的笔记”和其他用户内容保持原样。知识卡与 AI 选项只对新笔记生效。" });
     } else if (item.duplicatePath && !item.batchDuplicate) {
-      meta.createDiv({ cls: "ei-sub", text: "该同源文件没有 Evidence Inbox 管理标记，本次不会下载图片、调用 AI 或修改文件。" });
+      meta.createDiv({ cls: "ei-sub", text: "该同源笔记的来源区标记缺失或位置不对，本次不会下载图片、调用 AI 或修改文件。" });
     }
     if (item.batchDuplicate) row.createSpan({ cls: "ap-pill", text: "批内重复，已排除" });
     else if (item.duplicatePath && item.duplicateManaged) row.createSpan({ cls: "ap-pill is-accent", text: "将安全更新" });

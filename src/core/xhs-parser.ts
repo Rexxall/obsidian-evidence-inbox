@@ -231,6 +231,10 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const metadataNoteId = extractNoteIdFromUrl(getMetaContent(html, "og:url"));
   const state = extractInitialState(html);
   const selected = selectNote(state, requestedNoteId);
+  // A deleted or private post comes back as an error shell: say so, instead of a generic parsing failure.
+  if (!selected && /not found|页面不存在|笔记不存在|内容不存在|已删除|无法浏览/i.test(getHtmlTitle(html))) {
+    throw new UnsupportedXhsPageError("原帖已删除、设为私密，或分享链接已过期。");
+  }
   const note = selected?.note ?? {};
   const embeddedNoteId = asString(note.id ?? note.noteId);
   if (selected && embeddedNoteId && embeddedNoteId.toLowerCase() !== selected.id.toLowerCase()) {

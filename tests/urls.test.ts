@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalXhsUrl, extractNoteIdFromUrl, extractShareUrls } from "../src/core/urls";
+import { canonicalXhsUrl, classifyShareInput, extractNoteIdFromUrl, extractShareUrls } from "../src/core/urls";
 
 describe("share URL parsing", () => {
   it("extracts current and legacy Xiaohongshu share formats", () => {
@@ -70,5 +70,36 @@ describe("share URL parsing", () => {
     const id = "67abc1230000000012345678";
     expect(extractNoteIdFromUrl(`https://www.xiaohongshu.com/discovery/item/${id}?token=x`)).toBe(id);
     expect(canonicalXhsUrl(id)).toBe(`https://www.xiaohongshu.com/explore/${id}`);
+  });
+});
+
+describe("paste box slips", () => {
+  it("says for every link whether Preview reads it, and why not", () => {
+    const { slips, ready } = classifyShareInput([
+      "5.18 复制打开小红书，看看【林间小记的笔记】周末去镰仓 http://xhslink.com/a/AbCdEf123 ",
+      "https://www.bilibili.com/video/BV1xx411c7mD",
+      "https://www.xiaohongshu.com/user/profile/5f00aa",
+      "https://www.xiaohongshu.com/explore/67abc1230000000012345678?xsec_token=t",
+      "https://www.xiaohongshu.com/discovery/item/67abc1230000000012345678",
+      "https://www.xiaohongshu.com/explore"
+    ].join("\n"));
+    expect(slips.map((slip) => slip.kind)).toEqual(["short", "other-site", "not-a-note", "note", "duplicate", "not-a-note"]);
+    expect(ready).toBe(2);
+    expect(slips[1]!.reason).toBe("不是小红书链接");
+    expect(slips[2]!.reason).toContain("个人主页");
+    expect(slips[3]!.label).toBe("笔记 67abc1…5678");
+    expect(slips[5]!.reason).toContain("首页或发现页");
+  });
+
+  it("counts the same links Preview will read, up to the batch limit", () => {
+    const input = Array.from({ length: 12 }, (_, index) => `https://www.xiaohongshu.com/explore/67abc12300000000123456${String(index).padStart(2, "0")}`).join("\n");
+    const { slips, ready } = classifyShareInput(input, 10);
+    expect(ready).toBe(extractShareUrls(input, 10).urls.length);
+    expect(slips.filter((slip) => slip.kind === "over-limit")).toHaveLength(2);
+  });
+
+  it("explains text without any link, and stays empty for an empty box", () => {
+    expect(classifyShareInput("只是一段文字").slips[0]?.kind).toBe("no-link");
+    expect(classifyShareInput("   ").slips).toEqual([]);
   });
 });

@@ -8,7 +8,7 @@ import type { HttpGateway, HttpBinaryResponse, HttpTextResponse } from "../src/n
 import type { KnowledgeAi } from "../src/network/ai-client";
 import { parseXhsPage } from "../src/core/xhs-parser";
 import { MANAGED_END, MANAGED_START, USER_END, USER_START } from "../src/core/markdown";
-import { SAMPLE_PAGE_HTML, SAMPLE_URL, SampleHttpGateway } from "../src/core/sample";
+import { SAMPLE_IMAGE_URLS, SAMPLE_PAGE_HTML, SAMPLE_URL, SampleHttpGateway } from "../src/core/sample";
 import { AiError, resolveProvider, type CompleteOptions } from "../src/vendor/rex-ai-kit/index";
 
 /** Stands in for the shared AI client: a key is present, replies come from `reply`. */
@@ -249,12 +249,14 @@ describe("batch import transaction", () => {
 
     const updated = source();
     updated.title = "刷新后的来源标题";
+    updated.body = "刷新后的来源正文";
     await service.importPreviews(
       [preview(updated)],
       { template: "raw", localizeImages: false, generateWithAi: false }
     );
     expect(textFiles.get(notePath)).toContain("我手填的卡片不会丢。");
-    expect(textFiles.get(notePath)).toContain("刷新后的来源标题");
+    expect(textFiles.get(notePath)).toContain("刷新后的来源正文");
+    expect(frontmatter.get(notePath)?.source_title).toBe("刷新后的来源标题");
     expect(frontmatter.get(notePath)?.tags).toEqual(expect.arrayContaining(["我的标签", "evidence-inbox"]));
     expect(frontmatter.get(notePath)?.knowledge_template).toBe("creator");
     expect(frontmatter.get(notePath)?.published_at).toBeUndefined();
@@ -338,7 +340,7 @@ describe("batch import transaction", () => {
       { template: "raw", localizeImages: false, generateWithAi: false }
     );
     const path = first.results[0]?.path ?? "";
-    item.source.title = "正文已完成刷新";
+    item.source.body = "正文已完成刷新";
     setFrontmatterFailure(true);
 
     const second = await service.importPreviews(
@@ -349,6 +351,112 @@ describe("batch import transaction", () => {
     expect(second.results[0]?.outcome).toBe("partial");
     expect(second.results[0]?.reason).toContain("YAML");
     expect(textFiles.get(path)).toContain("正文已完成刷新");
+  });
+
+  it("gives two different posts with the same title their own notes", async () => {
+    const { app, textFiles } = fakeApp();
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null);
+    const batch = await service.importPreviews(
+      [preview(source("67abc1230000000000000001")), preview(source("67abc1230000000000000002"))],
+      { template: "raw", localizeImages: false, generateWithAi: false }
+    );
+    expect(batch.results.map((result) => result.path)).toEqual([
+      "Evidence Inbox/小红书/可重复导入的来源.md",
+      "Evidence Inbox/小红书/可重复导入的来源-2.md"
+    ]);
+    expect([...textFiles.keys()].filter((path) => path.startsWith("Evidence Inbox/小红书/"))).toHaveLength(2);
+  });
+
+  it("leaves a note saved by 0.4.2 or earlier under its name, in its property order, with the user's writing", async () => {
+    const { app, textFiles, frontmatter } = fakeApp();
+    const id = "67abc1230000000012345678";
+    // Written exactly as 0.4.2 did: `<title>--<id>.md`, internal properties first, ISO timestamps.
+    const oldPath = `Evidence Inbox/小红书/可重复导入的来源--${id}.md`;
+    const oldNote = [
+      "---",
+      'evidence_inbox_version: "1"',
+      'platform: "xiaohongshu"',
+      `evidence_source_id: "${id}"`,
+      `source_url: "https://www.xiaohongshu.com/explore/${id}"`,
+      'source_author: "作者"',
+      'source_kind: "unknown"',
+      'extraction_method: "initial_state"',
+      'captured_at: "2026-08-25T00:00:00.000Z"',
+      'capture_status: "complete"',
+      'media_status: "none"',
+      'ai_status: "disabled"',
+      'knowledge_template: "creator"',
+      'source_tags: ["测试"]',
+      'tags: ["evidence-inbox", "source/xiaohongshu", "测试", "我的标签"]',
+      'my_rating: "5"',
+      "---",
+      "",
+      MANAGED_START,
+      "# 可重复导入的来源",
+      "",
+      "## 原始内容",
+      "",
+      "旧正文",
+      MANAGED_END,
+      "",
+      "<!-- evidence-inbox:knowledge:user-owned:start -->",
+      "我手填的旧卡片。",
+      "<!-- evidence-inbox:knowledge:user-owned:end -->",
+      "",
+      USER_START,
+      "## 我的笔记",
+      "",
+      "旧笔记里我写的话。",
+      USER_END,
+      ""
+    ].join("\n");
+    await app.vault.create(oldPath, oldNote);
+    const keysBefore = Object.keys(frontmatter.get(oldPath) ?? {});
+
+    const service = new EvidenceImportService(app, normalizeSettings({ defaultTemplate: "creator" }), new FakeHttp(), null);
+    const updated = source(id);
+    updated.body = "刷新后的正文";
+    const planned = await new EvidenceVaultWriter(app, normalizeSettings({})).plannedPath(updated.title, id);
+    expect(planned).toBe(oldPath);
+    const result = await service.importPreviews(
+      [{ ...preview(updated), plannedPath: oldPath }],
+      { template: "raw", localizeImages: false, generateWithAi: false }
+    );
+
+    expect(result.results[0]?.outcome).toBe("updated");
+    expect(result.results[0]?.path).toBe(oldPath);
+    // No second note under the new name, and the old one keeps its name.
+    expect([...textFiles.keys()].filter((path) => path.startsWith("Evidence Inbox/小红书/"))).toEqual([oldPath]);
+    const content = textFiles.get(oldPath)!;
+    expect(content).toContain("刷新后的正文");
+    expect(content).toContain("我手填的旧卡片。");
+    expect(content).toContain("旧笔记里我写的话。");
+    // Properties the note had stay where they were; the one property this version adds goes after them.
+    const keysAfter = Object.keys(frontmatter.get(oldPath) ?? {});
+    expect(keysAfter.slice(0, keysBefore.length)).toEqual(keysBefore);
+    expect(keysAfter.slice(keysBefore.length)).toEqual(["source_title"]);
+    expect(frontmatter.get(oldPath)?.my_rating).toBe("5");
+    expect(frontmatter.get(oldPath)?.knowledge_template).toBe("creator");
+  });
+
+  it("skips a refresh when the source end marker was moved below the knowledge card", async () => {
+    const { app, textFiles } = fakeApp();
+    const settings = normalizeSettings({});
+    const service = new EvidenceImportService(app, settings, new FakeHttp(), null);
+    const first = await service.importPreviews([preview(source())], { template: "creator", localizeImages: false, generateWithAi: false });
+    const path = first.results[0]!.path!;
+    const moved = textFiles.get(path)!
+      .replace(`${MANAGED_END}\n`, "")
+      .replace("（待阅读后补充）", "我手填的卡片")
+      .replace(USER_START, `${MANAGED_END}\n\n${USER_START}`);
+    textFiles.set(path, moved);
+    const updated = source();
+    updated.body = "新正文";
+    const second = await new EvidenceImportService(app, settings, new FakeHttp(), null)
+      .importPreviews([preview(updated)], { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(second.results[0]?.outcome).toBe("skipped");
+    expect(textFiles.get(path)).toContain("我手填的卡片");
+    expect(textFiles.get(path)).not.toContain("新正文");
   });
 
   it("marks two different short links that resolve to one note as a batch duplicate", async () => {
@@ -538,13 +646,15 @@ describe("bundled sample", () => {
     expect(parsed.author).toContain("示例");
     expect(parsed.body).toContain("虚构");
     expect(parsed.tags).toEqual(expect.arrayContaining(["示例", "学习方法"]));
-    expect(parsed.images).toEqual([]);
+    expect(parsed.images.map((image) => image.remoteUrl)).toEqual(SAMPLE_IMAGE_URLS);
   });
 
   it("answers only its own page and never goes online", async () => {
     const gateway = new SampleHttpGateway();
     await expect(gateway.getText("https://www.xiaohongshu.com/explore/67abc1230000000012345678")).rejects.toThrow();
-    await expect(gateway.getBinary()).rejects.toThrow();
+    await expect(gateway.getBinary("https://sns-webpic-qc.xhscdn.com/other.png")).rejects.toThrow();
+    const picture = await gateway.getBinary(SAMPLE_IMAGE_URLS[0]!);
+    expect(new Uint8Array(picture.arrayBuffer).slice(1, 4)).toEqual(new Uint8Array([0x50, 0x4e, 0x47]));
     await expect(gateway.postJson()).rejects.toThrow();
   });
 
@@ -567,7 +677,9 @@ describe("bundled sample", () => {
     const content = textFiles.get(path)!;
     expect(content).toContain(MANAGED_START);
     expect(content).toContain(MANAGED_END);
-    expect(content).toContain("> [!info] 来源");
+    expect(content).toContain("> [!ei-source] 林间小记（示例）");
+    expect(content).toMatch(/!\[\[Evidence Inbox\/Assets\/0{23}1-01\.png\]\]/u);
+    expect(content).not.toContain("没存到本地");
     expect(content).toContain(`${USER_START}\n## 我的笔记`);
     expect(content).toContain(USER_END);
     expect(content).toMatch(/^sample: true$/m);

@@ -54,3 +54,14 @@ describe("settings normalization", () => {
     expect(settings.hasSeenOnboarding).toBe(false);
   });
 });
+
+describe("first-run defaults", () => {
+  it("starts new vaults on the plain archive with tidy properties, and keeps an existing choice", () => {
+    const fresh = normalizeSettings(undefined);
+    expect(fresh.defaultTemplate).toBe("raw");
+    expect(fresh.tidyProperties).toBe(true);
+    const existing = normalizeSettings({ defaultTemplate: "creator", tidyProperties: false });
+    expect(existing.defaultTemplate).toBe("creator");
+    expect(existing.tidyProperties).toBe(false);
+  });
+});

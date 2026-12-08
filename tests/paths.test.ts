@@ -11,13 +11,13 @@ describe("vault paths", () => {
     expect(normalizeVaultFolder(".trash/notes", "fallback")).toBe("fallback");
   });
 
-  it("always retains the source ID suffix after long titles", () => {
+  it("names the note after the post title, shortened and made safe", () => {
     const idA = "67abc1230000000012345678";
-    const idB = "67abc1230000000087654321";
     const title = "非常长的标题".repeat(40);
-    expect(stableNoteFilename(title, idA)).toMatch(new RegExp(`--${idA}\\.md$`));
-    expect(stableNoteFilename(title, idB)).not.toBe(stableNoteFilename(title, idA));
+    expect(stableNoteFilename(title, idA)).toBe(`${"非常长的标题".repeat(12)}.md`);
+    expect(stableNoteFilename("复习间隔 1-3-7 天", idA)).toBe("复习间隔 1-3-7 天.md");
     expect(stableNoteFilename("标题 #标签 ]] ^block", idA)).not.toMatch(/[#[\]^]/u);
+    expect(stableNoteFilename("   ", idA)).toBe("小红书笔记 345678.md");
   });
 
   it("normalizes supported media extensions", () => {

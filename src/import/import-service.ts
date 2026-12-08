@@ -51,6 +51,8 @@ async function mapWithConcurrency<T, R>(
 }
 
 function recoveryFor(error: unknown): string {
+  const text = sanitizeDiagnostic(error);
+  if (/已删除|http 404|http 410/i.test(text)) return "收藏里失效的帖子无法再取回；如果你之前存过，库里的那篇不会被改动。";
   if (error instanceof UnsupportedXhsPageError) return "确认它是公开笔记而不是主页/专辑，并在浏览器中检查链接仍可打开。";
   const message = sanitizeDiagnostic(error).toLowerCase();
   if (message.includes(PLATFORM_BLOCK_MESSAGE)) return "隔一段时间再试，或先在浏览器里打开原链接确认公开可见；插件不会尝试绕过平台限制。";
@@ -170,7 +172,7 @@ export class EvidenceImportService {
         title: source.title,
         displayUrl: source.canonicalUrl,
         path: existing.file.path,
-        reason: "已有同源笔记但没有 Evidence Inbox 管理标记；未发起图片或 AI 请求，也未修改文件。",
+        reason: "已有同源笔记，但来源区标记缺失或位置不对；未发起图片或 AI 请求，也未修改文件。",
         warnings: []
       };
     }

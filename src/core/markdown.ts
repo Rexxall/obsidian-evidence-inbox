@@ -18,13 +18,53 @@ function yamlArray(values: string[]): string {
   return `[${values.map(yamlString).join(", ")}]`;
 }
 
-function safeSourceText(value: string): string {
+/**
+ * Post text is shown as written, never run: HTML, links, embeds, code, math, comments and tags are neutralised,
+ * while ordinary punctuation (1. 2. lists, 1-3-7, prices, emoji) stays as plain characters instead of a wall of backslashes.
+ */
+export function safeSourceText(value: string): string {
   return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/([\\`*_{}[\]()#+\-.!|>~$%^])/g, "\\$1")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => {
+      let next = line
+        .replace(/\\/g, "\\\\")
+        .replace(/&(?=#?[a-z0-9]+;)/giu, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/[`[\]$|^]/g, "\\$&")
+        .replace(/!(?=\\\[)/g, "\\!")
+        .replace(/%%/g, "\\%\\%")
+        // A tag or a heading only starts at the line start or after a space.
+        .replace(/(^|\s)#/gu, "$1\\#");
+      // Indented lines would become code blocks; rules and setext underlines would become headings.
+      next = next.replace(/^(?:\t| {4,})+/, "");
+      if (/^\s*([-=*_])(?:\s*\1){2,}\s*$/.test(next)) next = `\\${next}`;
+      if (/^\s*~~~/.test(next)) next = next.replace("~", "\\~");
+      return next;
+    })
+    .join("\n")
     .trim();
+}
+
+/** "2026-12-07 10:34" in the reader's own time zone; the property keeps the full ISO time. */
+export function localDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function localDate(iso: string): string {
+  return localDateTime(iso).slice(0, 10);
+}
+
+/** "2026-12-07T10:34:36": the form Obsidian shows as a date-and-time property, in the reader's time zone. */
+export function localPropertyTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${localDateTime(iso).replace(" ", "T")}:${pad(date.getSeconds())}`;
 }
 
 function safeWikiPath(value: string): string {
@@ -76,26 +116,44 @@ function renderKnowledgeCard(card: KnowledgeCard): string {
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
 }
 
+/** People-facing properties first (source, author, dates, tags), then the ones the plugin keeps for itself. */
 export function managedFrontmatter(input: WriteNoteInput): Record<string, string | string[] | boolean> {
   return {
+    source_url: input.source.canonicalUrl,
+    source_author: input.source.author,
+    // Date and date-time forms that Obsidian's properties panel shows as dates, not long ISO strings.
+    ...(input.source.publishedAt ? { published_at: localDate(input.source.publishedAt) } : {}),
+    captured_at: localPropertyTime(input.source.capturedAt),
+    tags: ["evidence-inbox", "source/xiaohongshu", ...input.source.tags],
+    ...(input.source.sample ? { sample: true } : {}),
+    source_title: input.source.title,
     evidence_inbox_version: "1",
     platform: input.source.platform,
     evidence_source_id: input.source.sourceId,
-    source_url: input.source.canonicalUrl,
-    source_author: input.source.author,
     source_kind: input.source.sourceKind,
     extraction_method: input.source.extractionMethod,
-    captured_at: input.source.capturedAt,
-    ...(input.source.publishedAt ? { published_at: input.source.publishedAt } : {}),
     capture_status: input.captureState,
     media_status: input.mediaState,
     ai_status: input.aiState,
     knowledge_template: input.template,
-    source_tags: input.source.tags,
-    tags: ["evidence-inbox", "source/xiaohongshu", ...input.source.tags],
-    ...(input.source.sample ? { sample: true } : {})
+    source_tags: input.source.tags
   };
 }
+
+/** Properties the plugin keeps for duplicate checks and status; hidden in the properties panel when tidy properties is on. */
+export const INTERNAL_PROPERTIES = [
+  "evidence_inbox_version",
+  "platform",
+  "evidence_source_id",
+  "source_title",
+  "source_kind",
+  "extraction_method",
+  "capture_status",
+  "media_status",
+  "ai_status",
+  "knowledge_template",
+  "source_tags"
+] as const;
 
 export function renderFrontmatter(input: WriteNoteInput, cssClass = ""): string {
   const name = noteClassName(cssClass);
@@ -106,39 +164,49 @@ export function renderFrontmatter(input: WriteNoteInput, cssClass = ""): string 
   return `---\n${lines.join("\n")}\n---`;
 }
 
+const NO_IMAGES_WARNING = "未提取到公开图片。";
+
+function renderImages(input: WriteNoteInput): string {
+  const images = input.source.images;
+  if (!images.length) return "（公开页面没有图片）";
+  const embeds = images.map((image, index) => image.localPath
+    ? `![[${safeWikiPath(image.localPath)}]]`
+    : `![图片 ${index + 1}](<${stripUrlSecrets(image.remoteUrl)}>)`);
+  const failed = images
+    .map((image, index) => ({ index, error: image.downloadError }))
+    .filter((item): item is { index: number; error: string } => Boolean(item.error));
+  if (!failed.length) return embeds.join("\n\n");
+  return [
+    embeds.join("\n\n"),
+    "",
+    `> [!warning] ${failed.length} 张图片没存到本地`,
+    "> 暂时显示小红书上的原图；原帖删除或图片过期后可能看不到。再次导入这条笔记会重新下载。",
+    ...failed.map((item) => `> - 图片 ${item.index + 1}：${safeSourceText(item.error)}`)
+  ].join("\n");
+}
+
 export function renderManagedBlock(input: WriteNoteInput): string {
   const source = input.source;
-  const images = source.images.length
-    ? source.images.map((image, index) => {
-        const reference = image.localPath
-          ? `![[${safeWikiPath(image.localPath)}]]`
-          : `![图片 ${index + 1}](<${stripUrlSecrets(image.remoteUrl)}>)`;
-        return image.downloadError
-          ? `${reference}\n\n> [!warning] 图片 ${index + 1} 本地化失败，暂用远程链接：${safeSourceText(image.downloadError)}`
-          : reference;
-      }).join("\n\n")
-    : "（公开页面未提供可归档图片）";
-  const warnings = [...source.warnings, ...(input.aiError ? [`AI 生成失败：${input.aiError}`] : [])];
+  const warnings = [
+    ...source.warnings.filter((warning) => !(warning === NO_IMAGES_WARNING && source.images.length === 0)),
+    ...(input.aiError ? [`AI 生成失败：${input.aiError}`] : [])
+  ];
+  const published = source.publishedAt ? ` · ${localDate(source.publishedAt)} 发布` : "";
 
   return [
     MANAGED_START,
-    `# ${safeSourceText(source.title)}`,
+    `> [!ei-source] ${safeSourceText(source.author) || "未知作者"}${published}`,
+    `> [在小红书打开原帖](${source.canonicalUrl}) · 存于 ${localDateTime(source.capturedAt)}`,
     "",
-    "> [!info] 来源",
-    `> 作者：${safeSourceText(source.author)}  `,
-    `> 原文：[打开小红书公开页面](${source.canonicalUrl})  `,
-    `> 捕获时间：${source.capturedAt}`,
-    warnings.length ? `> 状态提示：${warnings.map(safeSourceText).join("；")}` : "",
+    warnings.length ? ["> [!warning] 需要留意", ...warnings.map((warning) => `> - ${safeSourceText(warning)}`)].join("\n") : "",
     "",
     "## 原始内容",
     "",
-    safeSourceText(source.body) || "（未提取到正文，请打开原链接核对）",
-    "",
-    source.tags.length ? `标签： ${source.tags.map((tag) => `#${safeSourceText(tag)}`).join(" ")}` : "",
+    safeSourceText(source.body) || "（未提取到正文，请打开原帖核对）",
     "",
     "## 原始图片",
     "",
-    images,
+    renderImages(input),
     MANAGED_END
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
 }
@@ -177,10 +245,24 @@ export interface MergeManagedResult {
   replaced: boolean;
 }
 
+/**
+ * The source region can be replaced only when it is one clean pair of markers with no other region inside it.
+ * A note whose end marker was moved below the knowledge card or "My notes" would otherwise lose them on refresh.
+ */
+export function managedRegion(content: string): { start: number; end: number } | null {
+  const start = content.indexOf(MANAGED_START);
+  const end = content.indexOf(MANAGED_END);
+  if (start < 0 || end < start) return null;
+  if (content.indexOf(MANAGED_START, start + 1) >= 0 || content.indexOf(MANAGED_END, end + 1) >= 0) return null;
+  const inside = content.slice(start + MANAGED_START.length, end);
+  if ([KNOWLEDGE_START, KNOWLEDGE_END, USER_START, USER_END].some((marker) => inside.includes(marker))) return null;
+  return { start, end };
+}
+
 export function mergeManagedBlock(existingContent: string, nextManagedBlock: string): MergeManagedResult {
-  const start = existingContent.indexOf(MANAGED_START);
-  const end = existingContent.indexOf(MANAGED_END);
-  if (start < 0 || end < start) return { content: existingContent, replaced: false };
+  const region = managedRegion(existingContent);
+  if (!region) return { content: existingContent, replaced: false };
+  const { start, end } = region;
   const afterEnd = end + MANAGED_END.length;
   return {
     content: `${existingContent.slice(0, start)}${nextManagedBlock}${existingContent.slice(afterEnd)}`,

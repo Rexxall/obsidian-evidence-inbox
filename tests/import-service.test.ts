@@ -367,6 +367,78 @@ describe("batch import transaction", () => {
     expect([...textFiles.keys()].filter((path) => path.startsWith("Evidence Inbox/小红书/"))).toHaveLength(2);
   });
 
+  it("leaves a note saved by 0.4.2 or earlier under its name, in its property order, with the user's writing", async () => {
+    const { app, textFiles, frontmatter } = fakeApp();
+    const id = "67abc1230000000012345678";
+    // Written exactly as 0.4.2 did: `<title>--<id>.md`, internal properties first, ISO timestamps.
+    const oldPath = `Evidence Inbox/小红书/可重复导入的来源--${id}.md`;
+    const oldNote = [
+      "---",
+      'evidence_inbox_version: "1"',
+      'platform: "xiaohongshu"',
+      `evidence_source_id: "${id}"`,
+      `source_url: "https://www.xiaohongshu.com/explore/${id}"`,
+      'source_author: "作者"',
+      'source_kind: "unknown"',
+      'extraction_method: "initial_state"',
+      'captured_at: "2026-08-25T00:00:00.000Z"',
+      'capture_status: "complete"',
+      'media_status: "none"',
+      'ai_status: "disabled"',
+      'knowledge_template: "creator"',
+      'source_tags: ["测试"]',
+      'tags: ["evidence-inbox", "source/xiaohongshu", "测试", "我的标签"]',
+      'my_rating: "5"',
+      "---",
+      "",
+      MANAGED_START,
+      "# 可重复导入的来源",
+      "",
+      "## 原始内容",
+      "",
+      "旧正文",
+      MANAGED_END,
+      "",
+      "<!-- evidence-inbox:knowledge:user-owned:start -->",
+      "我手填的旧卡片。",
+      "<!-- evidence-inbox:knowledge:user-owned:end -->",
+      "",
+      USER_START,
+      "## 我的笔记",
+      "",
+      "旧笔记里我写的话。",
+      USER_END,
+      ""
+    ].join("\n");
+    await app.vault.create(oldPath, oldNote);
+    const keysBefore = Object.keys(frontmatter.get(oldPath) ?? {});
+
+    const service = new EvidenceImportService(app, normalizeSettings({ defaultTemplate: "creator" }), new FakeHttp(), null);
+    const updated = source(id);
+    updated.body = "刷新后的正文";
+    const planned = await new EvidenceVaultWriter(app, normalizeSettings({})).plannedPath(updated.title, id);
+    expect(planned).toBe(oldPath);
+    const result = await service.importPreviews(
+      [{ ...preview(updated), plannedPath: oldPath }],
+      { template: "raw", localizeImages: false, generateWithAi: false }
+    );
+
+    expect(result.results[0]?.outcome).toBe("updated");
+    expect(result.results[0]?.path).toBe(oldPath);
+    // No second note under the new name, and the old one keeps its name.
+    expect([...textFiles.keys()].filter((path) => path.startsWith("Evidence Inbox/小红书/"))).toEqual([oldPath]);
+    const content = textFiles.get(oldPath)!;
+    expect(content).toContain("刷新后的正文");
+    expect(content).toContain("我手填的旧卡片。");
+    expect(content).toContain("旧笔记里我写的话。");
+    // Properties the note had stay where they were; the one property this version adds goes after them.
+    const keysAfter = Object.keys(frontmatter.get(oldPath) ?? {});
+    expect(keysAfter.slice(0, keysBefore.length)).toEqual(keysBefore);
+    expect(keysAfter.slice(keysBefore.length)).toEqual(["source_title"]);
+    expect(frontmatter.get(oldPath)?.my_rating).toBe("5");
+    expect(frontmatter.get(oldPath)?.knowledge_template).toBe("creator");
+  });
+
   it("skips a refresh when the source end marker was moved below the knowledge card", async () => {
     const { app, textFiles } = fakeApp();
     const settings = normalizeSettings({});

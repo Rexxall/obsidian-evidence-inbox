@@ -44,8 +44,12 @@ export const DEFAULT_SETTINGS: EvidenceInboxSettings = {
 
 const TEMPLATES = new Set<KnowledgeTemplateId>(["raw", "research", "japan", "creator"]);
 
+/** The default every version up to 0.4.2 shipped with; a vault that already has settings keeps it. */
+const EARLIER_DEFAULT_TEMPLATE: KnowledgeTemplateId = "creator";
+
 export function normalizeSettings(value: unknown, configDir?: string): EvidenceInboxSettings {
-  const loaded = value !== null && typeof value === "object" ? value as Partial<EvidenceInboxSettings> : {};
+  const existing = value !== null && typeof value === "object";
+  const loaded = existing ? value as Partial<EvidenceInboxSettings> : {};
   const stringValue = (candidate: unknown): string => typeof candidate === "string" ? candidate : "";
   const booleanValue = (candidate: unknown, fallback: boolean): boolean => typeof candidate === "boolean" ? candidate : fallback;
   const maxBatch = Number.isFinite(loaded.maxBatchSize)
@@ -58,7 +62,8 @@ export function normalizeSettings(value: unknown, configDir?: string): EvidenceI
     localizeImagesByDefault: booleanValue(loaded.localizeImagesByDefault, DEFAULT_SETTINGS.localizeImagesByDefault),
     defaultTemplate: TEMPLATES.has(loaded.defaultTemplate as KnowledgeTemplateId)
       ? loaded.defaultTemplate as KnowledgeTemplateId
-      : DEFAULT_SETTINGS.defaultTemplate,
+      // Only a fresh install (no data.json) starts on the plain archive.
+      : existing ? EARLIER_DEFAULT_TEMPLATE : DEFAULT_SETTINGS.defaultTemplate,
     maxBatchSize: maxBatch,
     aiEnabled: booleanValue(loaded.aiEnabled, DEFAULT_SETTINGS.aiEnabled),
     // Old address, model and key fields are dropped here; main.ts turns them into `ai` with migrateAiSettings.

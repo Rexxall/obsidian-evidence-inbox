@@ -244,7 +244,7 @@ source_tags: ["来源原始标签"]
 | 新增属性 | 无 | `source_title`：帖子原标题（文件名可能被截短或带 `-2`） |
 | 新库默认知识卡 | 创作者洞察卡 | 仅原始归档；已有设置的库保持原来的选择 |
 
-用 Dataview 或 Bases 查这些笔记的：属性名没变，查询照常能用。按 `captured_at`、`published_at` 排序或筛选时，新旧两种日期写法混在一起，请当日期比较（Dataview 用 `date(captured_at)`，Bases 把属性类型设为日期），不要当文本比较；靠文件名里 `--<ID>` 找笔记的，改用 `evidence_source_id`。
+用 Dataview 或 Bases 查这些笔记的：属性名没变，查询照常能用。按 `captured_at`、`published_at` 排序或筛选时，新旧两种日期写法混在一起，请当日期比较（Dataview 用 `date(captured_at)`，Bases 把属性类型设为日期），不要当文本比较；靠文件名里 `--<ID>` 找笔记的，改用 `evidence_source_id`。Obsidian 按最先见到的值决定属性类型，库里有旧笔记时，属性栏可能仍把 `captured_at` 显示成文本；想要日期选择器的，在属性名上右键把类型改成“日期和时间”。
 
 正文分成三个边界：
 

@@ -7,7 +7,7 @@
   width: min(880px, 92vw);
 }
 
-.evidence-inbox-modal .modal-content { display: grid; gap: var(--ap-s3); }
+.evidence-inbox-modal .modal-content { display: grid; align-content: start; gap: var(--ap-s3); }
 
 /* Text follows the window's own text colour, so a theme that repaints modals (paper, slips)
    keeps its ink on its background instead of leaving the setting names in the page's colour. */
@@ -64,7 +64,17 @@
 .evidence-inbox-modal .ei-clip-chip:hover { background: color-mix(in srgb, var(--ap-accent) 22%, transparent); }
 
 /* Paste slips: one numbered tag per link, before anything is fetched */
-.evidence-inbox-modal .ei-slips { display: grid; gap: 4px; margin-top: calc(-1 * var(--ap-s1)); }
+.evidence-inbox-modal .ei-slips {
+  container-type: inline-size;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  margin-top: calc(-1 * var(--ap-s1));
+  /* A long paste scrolls inside the list, so the Preview button stays in view. */
+  max-height: min(16rem, 34vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .evidence-inbox-modal .ei-slips.is-empty { display: none; }
 .evidence-inbox-modal .ei-slip {
   display: grid;
@@ -98,17 +108,26 @@
 .evidence-inbox-modal .ei-slip.is-muted { background: transparent; padding-block: 3px; }
 .evidence-inbox-modal .ei-slip.is-out .ei-slip-label,
 .evidence-inbox-modal .ei-slip.is-muted .ei-slip-label { color: var(--ap-label-2); }
+/* Narrow window: the reason goes under the link instead of into a one-character column. */
+@container (max-width: 380px) {
+  .evidence-inbox-modal .ei-slip { grid-template-columns: 24px minmax(0, 1fr); row-gap: 0; }
+  .evidence-inbox-modal .ei-slip-note { grid-column: 2; }
+}
 
 /* Steps: three small capsules */
 .evidence-inbox-modal .ei-steps {
   display: flex;
   align-items: center;
   gap: var(--ap-s1);
+  flex-wrap: wrap;
+  row-gap: 4px;
   font: var(--ap-subhead);
   color: var(--ap-label-3);
 }
 .evidence-inbox-modal .ei-step {
   display: inline-flex;
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   padding: 3px 10px 3px 4px;
@@ -295,7 +314,7 @@
   font-size: var(--font-ui-small);
 }
 .theme-dark .callout[data-callout="ei-source"] { --ei-bag: #8fc493; }
-.callout[data-callout="ei-source"] .callout-title { padding: 0; gap: 6px; color: var(--ei-bag); font-size: var(--font-ui-small); }
+.callout[data-callout="ei-source"] .callout-title { padding: 0; gap: 6px; background: none; color: var(--ei-bag); font-size: var(--font-ui-small); }
 .callout[data-callout="ei-source"] .callout-icon { color: var(--ei-bag); }
 .callout[data-callout="ei-source"] .callout-content { padding: 0; }
 .callout[data-callout="ei-source"] .callout-content p { margin: 2px 0 0; color: var(--text-muted); }

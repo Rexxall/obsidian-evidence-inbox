@@ -3,7 +3,7 @@ import { request } from "node:https";
 import { isIP } from "node:net";
 import type { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
-import { isAllowedMediaUrl, isAllowedXhsPageUrl } from "../core/security";
+import { isAllowedMediaUrl, isAllowedXhsPageUrl, platformBlockMessage } from "../core/security";
 
 export type SafeGetPolicy = "xhs-page" | "xhs-media";
 
@@ -273,7 +273,9 @@ export async function safeNetworkGet(
   const maxRedirects = options.maxRedirects ?? 5;
   try {
     for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
-      if (!validator(current.href)) throw new Error("重定向目标不在允许的小红书域名或路径中。");
+      if (!validator(current.href)) {
+        throw new Error(redirect > 0 && platformBlockMessage(current.href) || "重定向目标不在允许的小红书域名或路径中。");
+      }
       if (visited.has(current.href)) throw new Error("检测到循环重定向，已停止请求。");
       visited.add(current.href);
       const response = await oneRequest(current, options.timeoutMs, options.maxBytes, controller.signal);

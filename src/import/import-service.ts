@@ -11,7 +11,7 @@ import type {
 import type { EvidenceInboxSettings } from "../settings";
 import { aiIsConfigured } from "../settings";
 import { createPlaceholderCard } from "../core/knowledge-templates";
-import { sanitizeDiagnostic, stripUrlSecrets } from "../core/security";
+import { PLATFORM_BLOCK_MESSAGE, sanitizeDiagnostic, stripUrlSecrets } from "../core/security";
 import { UnsupportedXhsPageError } from "../core/xhs-parser";
 import { AiKnowledgeClient, type KnowledgeAi } from "../network/ai-client";
 import { describeAiError } from "../ai/lang";
@@ -55,6 +55,7 @@ function recoveryFor(error: unknown): string {
   if (/已删除|http 404|http 410/i.test(text)) return "收藏里失效的帖子无法再取回；如果你之前存过，库里的那篇不会被改动。";
   if (error instanceof UnsupportedXhsPageError) return "确认它是公开笔记而不是主页/专辑，并在浏览器中检查链接仍可打开。";
   const message = sanitizeDiagnostic(error).toLowerCase();
+  if (message.includes(PLATFORM_BLOCK_MESSAGE)) return "隔一段时间再试，或先在浏览器里打开原链接确认公开可见；插件不会尝试绕过平台限制。";
   if (message.includes("http 403") || message.includes("http 429")) return "稍后重试；插件不会尝试绕过平台限制。";
   if (message.includes("超时") || message.includes("network")) return "检查网络后重试该条链接。";
   return "打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。";

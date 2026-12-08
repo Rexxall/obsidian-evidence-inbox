@@ -92,6 +92,16 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
 **Next version: note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
 
+**0.4.2**
+
+- Pages and images download again on Obsidian versions with a newer Node (0.4.1 failed with *Invalid IP address*).
+- The import window has its styles back, and *用示例试试* previews a made-up post offline.
+- When Xiaohongshu sends a request to its login or verification page, the preview says so, with the platform's code, instead of reporting a disallowed redirect.
+
+**0.4.1**
+
+- Settings end with *Report a problem* and *Suggest a feature* links; modals keep readable text in dark themes.
+
 **0.4.0**
 
 - Twelve AI services built in, with one Keychain key shared across plugins; errors name the service and the next step; old settings move over on first start.
@@ -123,7 +133,7 @@ Full notes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-`0.4.0 beta`. 77 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
+`0.4.2 beta`. 86 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
 
 ## License
 
@@ -158,7 +168,7 @@ MIT
 - 不保存或输出 Cookie、`xsec_token`、验证码、页面签名；分享参数只用于当次公开页面请求；
 - 不绕过访问限制、风控或反自动化机制；
 - 不后台轮询或定时同步；
-- v0.1 不下载视频，不做图片 OCR 或视频转写。
+- 不下载视频，不做图片 OCR 或视频转写。
 
 请只归档你主动提交、公开可见且有权保存的内容，并保留原始来源链接。
 
@@ -190,7 +200,7 @@ pnpm run check   # 类型检查、测试、生产构建
 5. 确认是否本地化图片；
 6. 点“导入已选”；完成后可逐条打开笔记或报告。
 
-主页、专辑、私密/已删除笔记不是 v0.1 的支持对象。插件会如实报告失败，不会把“页面读取失败”伪装成成功的零条结果。
+主页、专辑、私密/已删除笔记不在支持范围内。插件会如实报告失败，不会把“页面读取失败”伪装成成功的零条结果。
 
 ## 让你的 AI agent 调用
 
@@ -315,6 +325,7 @@ pnpm run build
 ## 已知限制
 
 - 小红书公开页面结构可能变化；解析失败时需要更新兼容层；
+- 小红书有时会把匿名访问转到登录或验证页（例如代码 300011），这时该条无法预览；插件会如实说明，不登录、不绕过，隔一段时间再试；
 - 公开页面与媒体只允许 HTTPS；每一跳重定向都会重新检查域名、路径与公开 IP，并固定已验证的 DNS 地址；
 - 页面与图片采用流式大小限制；AI API 响应仍由 Obsidian 网络接口读取；
 - 本地单元测试不能证明 90% 真实页面成功率；必须完成 30 条合法样本验收；

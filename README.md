@@ -1,13 +1,13 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.png">
-  <img src="assets/readme/hero-light.png" width="100%" alt="Evidence Inbox: an evidence bag tagged Exhibit 01 holding a saved post note with its source, made-up for this demo.">
+  <img src="assets/readme/hero-light.png" width="100%" alt="Evidence Inbox: a made-up post saved as a note named after the post, opening with one source line (author, date, link to the original), in an evidence bag tagged Exhibit 01.">
 </picture>
 
 <p align="center"><a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#network-use">Network use</a> · <a href="#privacy-and-safety">Privacy and safety</a> · <a href="#how-it-works">How it works</a> · <a href="#中文说明">中文说明</a> · <a href="#日本語">日本語</a></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/demo-dark.svg">
-  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps in Evidence Inbox with a made-up post: paste share links into the import dialog; the note keeps the author and source link; the original image is saved in the note.">
+  <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps with a made-up post. Paste share links: the import window numbers each link and flags one that is not from Xiaohongshu. Source kept: the note is named after the post and opens with one source line, author, date and link to the original. Images saved: the post's picture sits in the note.">
 </picture>
 
 ## Why
@@ -26,7 +26,7 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 - **No duplicates.** The same post imported three times stays one note; only the plugin-managed part is refreshed, and your card and notes are never touched.
 - **Honest failures.** Each link gets its own result (created, updated, partial, skipped, failed); one failure does not stop the batch, and a report is written for larger imports.
 - **Optional AI**, off by default: OpenAI, Anthropic, Gemini, DeepSeek, Qwen and other services, a local model (Ollama, LM Studio), or Claude Code and Codex on this computer. The key lives in Obsidian's Keychain under a shared name, so a key saved for one of my plugins serves the others. Without AI, everything except the AI draft still works.
-- **Notes that read like the post.** Named after the post title, opening with one source line (author, date, link to the original). *Tidy properties* (on by default) hides the source ID and import statuses from the properties panel.
+- **Notes that read like the post.** Named after the post title, opening with one source line (author, date, link to the original, when it was saved). *Tidy properties* (on by default) hides the source ID and import statuses from the properties panel.
 - **Style the notes your way.** A *Note CSS class* setting adds a class to every note it writes, for your own CSS snippet.
 
 **Looks at home on a Mac.** The import window is a translucent glass sheet over your note; lists and settings are solid grouped rows, like System Settings. It follows your theme, light or dark, and your accent colour. With *Reduce transparency* or *Increase contrast* turned on in macOS, the glass becomes solid; with *Reduce motion*, nothing animates.
@@ -94,7 +94,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
 **Next version.** No window opens by itself at startup any more; the quick start is a smaller sheet.
 
-**Note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
+**Also in the next version: note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
 
 **0.4.2**
 
@@ -349,10 +349,10 @@ pnpm run build
 小紅書（RED）の公開投稿のリンクを貼ると、本文・画像・出典を Obsidian のノートとして保存するプラグインです。ログインはせず、アカウントの保存一覧も読みません。
 
 - 1〜10 件をまとめて貼り、保存前にプレビューで確認します。貼ったリンクごとに、取り込めるか・取り込めない理由がすぐ表示されます。
-- ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク）を置きます。
+- ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク・保存日時）を置きます。
 - **次の版からノートの形式が変わります**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** Dataview や Bases では、日付を文字列ではなく日付として比べてください。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
-- 手元にリンクがなくても、取り込み画面の「用示例试试」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。
+- 手元にリンクがなくても、取り込み画面かクイックスタートの「用示例试试」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。クイックスタートは取り込み画面の「使用说明」、コマンド「打开快速开始说明」、設定の最初の行から開けます。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。
 - 通信は、貼ったリンクの小紅書ページ（1 件ずつ、約 1 秒おき）、画像、任意で設定した AI だけです。小紅書の HTTPS だけに限り、リダイレクトのたびに宛先を確認し、内部ネットワークへの接続を拒否します。
 - AI は任意で、初期設定ではオフです。OpenAI、Anthropic、Gemini、DeepSeek などのほか、この PC の Claude Code や Codex も使えます。キーは Obsidian のキーチェーンに共通の名前で保存し、ほかのプラグインと共有できます。

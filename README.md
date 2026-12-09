@@ -31,13 +31,13 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 
 **Looks at home on a Mac.** The import window is a translucent glass sheet over your note; lists and settings are solid grouped rows, like System Settings. It follows your theme, light or dark, and your accent colour. With *Reduce transparency* or *Increase contrast* turned on in macOS, the glass becomes solid; with *Reduce motion*, nothing animates.
 
-<img src="docs/screenshots/note.jpg" width="860" alt="A saved post in reading view, with the plugin-managed source part labelled">
+<img src="docs/screenshots/note.jpg" width="860" alt="A saved post in reading view: named after the post, only the source properties shown, the plugin-managed source part labelled">
 
-<img src="docs/screenshots/picker.jpg" width="860" alt="Choosing the knowledge card from a capsule menu; each saved post shows only the folder it goes to">
+<img src="docs/screenshots/picker.jpg" width="860" alt="The preview step: a new post, one already saved that will only have its source refreshed, a deleted post left out with the reason, and the knowledge card menu">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.jpg">
-  <img src="docs/screenshots/settings.jpg" width="860" alt="Settings as grouped rows: defaults, where notes are saved, opening from elsewhere, optional AI">
+  <img src="docs/screenshots/settings.jpg" width="860" alt="Settings as grouped rows: where notes are saved, note CSS class, tidy properties, serif numbers, opening from elsewhere">
 </picture>
 
 ## Install
@@ -46,7 +46,9 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 2. Put them into `<your vault>/.obsidian/plugins/evidence-inbox/`.
 3. **Settings → Community plugins**, reload, enable **Evidence Inbox**. Requires Obsidian desktop 1.13.0 or later.
 4. Click the inbox icon in the ribbon, or run **导入小红书公开链接**.
-5. No link at hand? Press **用示例试试** in the welcome window or the import window to preview a made-up post offline. A saved sample is marked `sample: true`.
+5. No link at hand? Press **用示例试试** in the import window or the quick start to preview a made-up post offline. A saved sample is marked `sample: true`.
+
+Nothing opens on its own at startup. The quick start opens from **使用说明** in the import window, the command **打开快速开始说明**, or the first row in settings.
 
 ## Use it from your AI agent
 
@@ -90,7 +92,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
 ## Changelog
 
-**Next version: note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
+**Next version.** No window opens by itself at startup any more; the quick start is a smaller sheet.
+
+**Note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
 
 **0.4.2**
 
@@ -133,7 +137,7 @@ Full notes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-`0.4.2 beta`. 86 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
+`0.4.2 beta`. 104 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
 
 ## License
 
@@ -187,7 +191,9 @@ pnpm run check   # 类型检查、测试、生产构建
 
 ## 第一次导入
 
-手边没有链接时，在欢迎窗口或导入窗口点“用示例试试”，离线预览一篇虚构笔记；保存后带 `sample: true`，方便删除。
+手边没有链接时，在导入窗口或快速开始说明里点“用示例试试”，离线预览一篇虚构笔记；保存后带 `sample: true`，方便删除。
+
+启动时什么都不会自己弹出来。快速开始说明在导入窗口的“使用说明”、命令“打开快速开始说明”或设置第一行里打开。
 
 1. 从小红书复制一条公开笔记的分享文本；
 2. 打开 Evidence Inbox，粘贴分享文本并点“预览”；
@@ -346,6 +352,7 @@ pnpm run build
 - ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク）を置きます。
 - **次の版からノートの形式が変わります**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** Dataview や Bases では、日付を文字列ではなく日付として比べてください。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
+- 手元にリンクがなくても、取り込み画面の「用示例试试」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。
 - 通信は、貼ったリンクの小紅書ページ（1 件ずつ、約 1 秒おき）、画像、任意で設定した AI だけです。小紅書の HTTPS だけに限り、リダイレクトのたびに宛先を確認し、内部ネットワークへの接続を拒否します。
 - AI は任意で、初期設定ではオフです。OpenAI、Anthropic、Gemini、DeepSeek などのほか、この PC の Claude Code や Codex も使えます。キーは Obsidian のキーチェーンに共通の名前で保存し、ほかのプラグインと共有できます。

@@ -33,6 +33,8 @@ If you query these notes with Dataview or Bases: property names are unchanged, s
 - A refresh is skipped when the source region's end marker was moved below your card or notes, so they can no longer be overwritten.
 - The sample post has two pictures, so the first note shows saved images.
 - Text in the plugin's windows follows the window's own colour, so themes that paint modals like paper stay readable in dark mode.
+- The import window stays readable in narrow windows, with long pastes and under Blue Topaz.
+- The paste box has a height limit, so themes that make text boxes very tall no longer push *Preview* out of view.
 
 ## 0.4.1
 

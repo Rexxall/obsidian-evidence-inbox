@@ -2,13 +2,20 @@
 
 ## Unreleased
 
+- **Pages and images download again.** Since 0.4.1, Obsidian versions with a newer Node could fail to download pages and images with *Invalid IP address*. The plugin still checks that each address is public; it now answers Node in the form it asks for.
+- **The import window looks right again.** 0.4.1 lost its styles when the feedback links were added, so the steps, the paste box and the preview list showed up unstyled. They are back.
+- **Try it with a sample** (*用示例试试* in the import window): a made-up post is previewed offline, with no link, no network and no AI, so you can see the preview and the note before pasting anything.
+- The first and last rows of the import options keep their spacing instead of touching the edge of the group.
+- When Xiaohongshu sends the request to its login or verification page, the preview says the platform did not let the anonymous visit through, with its numeric code, instead of *the redirect target is not allowed*. The plugin still does not log in or work around the check.
+- The preview names a post's type in Chinese (视频 or 图文) instead of showing `image`, `video` or `unknown`.
+
 - **No window opens by itself.** The quick start no longer appears on startup; open it from *使用说明* in the import window, the command palette or settings. It is also a smaller sheet.
 
 **Note format change.** Notes saved from this version on use a new layout. Notes you already have are not renamed, moved or rewritten; importing the same post again refreshes only its source region and the property values, and keeps its file name, its property order, your card and your notes.
 
 What changes in new notes:
 
-| | Up to 0.4.2 | From this version |
+| | Up to 0.4.1 | From this version |
 | --- | --- | --- |
 | File name | `<title>--<24-character ID>.md` | `<title>.md`; a different post with the same title gets `-2`. Duplicates are still found by `evidence_source_id`. |
 | Property order | Plugin bookkeeping first | What you read first: `source_url`, `source_author`, `published_at`, `captured_at`, `tags`, then `source_title` and the bookkeeping properties |
@@ -26,15 +33,6 @@ If you query these notes with Dataview or Bases: property names are unchanged, s
 - A refresh is skipped when the source region's end marker was moved below your card or notes, so they can no longer be overwritten.
 - The sample post has two pictures, so the first note shows saved images.
 - Text in the plugin's windows follows the window's own colour, so themes that paint modals like paper stay readable in dark mode.
-
-## 0.4.2
-
-- **Pages and images download again.** Since 0.4.1, Obsidian versions with a newer Node could fail to download pages and images with *Invalid IP address*. The plugin still checks that each address is public; it now answers Node in the form it asks for.
-- **The import window looks right again.** 0.4.1 lost its styles when the feedback links were added, so the steps, the paste box and the preview list showed up unstyled. They are back.
-- **Try it with a sample** (*用示例试试* in the import window): a made-up post is previewed offline, with no link, no network and no AI, so you can see the preview and the note before pasting anything.
-- The first and last rows of the import options keep their spacing instead of touching the edge of the group.
-- When Xiaohongshu sends the request to its login or verification page, the preview says the platform did not let the anonymous visit through, with its numeric code, instead of *the redirect target is not allowed*. The plugin still does not log in or work around the check.
-- The preview names a post's type in Chinese (视频 or 图文) instead of showing `image`, `video` or `unknown`.
 
 ## 0.4.1
 

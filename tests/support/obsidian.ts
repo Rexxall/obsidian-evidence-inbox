@@ -3,3 +3,8 @@ export class TFile {
   path = "";
   extension = "";
 }
+
+/** Tests set `globalThis.__obsidianLanguage` to try another app language; English otherwise. */
+export function getLanguage(): string {
+  return (globalThis as { __obsidianLanguage?: string }).__obsidianLanguage ?? "en";
+}

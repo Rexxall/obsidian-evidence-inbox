@@ -8,14 +8,7 @@ import { EvidenceImportService, type BatchImportResult } from "../import/import-
 import { createObsidianPicker } from "./obsidian-picker";
 import { folderOf } from "../core/paths";
 import { SAMPLE_URL } from "../core/sample";
-
-const OUTCOME_LABELS: Record<ImportResult["outcome"], string> = {
-  created: "已新建",
-  updated: "已更新",
-  partial: "部分完成",
-  skipped: "已跳过",
-  failed: "失败"
-};
+import { Strings } from "./i18n";
 
 const OUTCOME_TONES: Record<ImportResult["outcome"], string> = {
   created: "is-good",
@@ -40,6 +33,7 @@ export class EvidenceImportModal extends Modal {
   private sampleMode = false;
 
   private stage: "input" | "other" = "input";
+  private readonly s = new Strings();
 
   constructor(
     app: App,
@@ -71,7 +65,7 @@ export class EvidenceImportModal extends Modal {
 
   close(): void {
     if (this.busy) {
-      new Notice("当前操作仍在进行；完成后即可关闭窗口。");
+      new Notice(this.s.t("busyClose"));
       return;
     }
     super.close();
@@ -93,14 +87,14 @@ export class EvidenceImportModal extends Modal {
 
   private renderInput(): void {
     this.stage = "input";
-    this.titleEl.setText("导入小红书公开笔记");
+    this.titleEl.setText(this.s.t("title"));
     const { contentEl } = this;
     contentEl.empty();
     this.renderSteps(1);
-    contentEl.createEl("p", { cls: "ei-lead", text: "粘贴分享文本或 1–10 条链接，每行一条。" });
+    contentEl.createEl("p", { cls: "ei-lead", text: this.s.t("lead") });
     const textarea = contentEl.createEl("textarea", {
       cls: "evidence-inbox-input",
-      attr: { rows: "6", placeholder: "粘贴小红书分享文本或链接，每行一条……" }
+      attr: { rows: "6", placeholder: this.s.t("placeholder") }
     });
     textarea.value = this.inputText;
     const slipsEl = contentEl.createDiv({ cls: "ei-slips", attr: { "aria-live": "polite" } });
@@ -116,15 +110,15 @@ export class EvidenceImportModal extends Modal {
     });
     const detected = contentEl.createDiv({ cls: "ei-clip" });
     void this.offerClipboard(detected, textarea);
-    const foot = this.renderFoot("预览阶段不会写入 Vault · 不登录账号，不读收藏");
-    const quickStart = foot.createEl("button", { text: "使用说明" });
+    const foot = this.renderFoot(this.s.t("inputFoot"));
+    const quickStart = foot.createEl("button", { text: this.s.t("guide") });
     quickStart.addEventListener("click", () => {
       this.close();
       this.owner.openOnboarding();
     });
-    const sample = foot.createEl("button", { text: "用示例试试" });
+    const sample = foot.createEl("button", { text: this.s.t("sample") });
     sample.addEventListener("click", () => void this.loadPreview(true));
-    const preview = foot.createEl("button", { text: "预览", cls: "mod-cta" });
+    const preview = foot.createEl("button", { text: this.s.t("preview"), cls: "mod-cta" });
     preview.addEventListener("click", () => void this.loadPreview());
     this.previewButton = preview;
     this.renderSlips(slipsEl);
@@ -138,7 +132,7 @@ export class EvidenceImportModal extends Modal {
     holder.empty();
     holder.toggleClass("is-empty", slips.length === 0);
     if (this.previewButton) {
-      this.previewButton.setText(ready ? `预览 ${ready} 条` : "预览");
+      this.previewButton.setText(ready ? this.s.previewCount(ready) : this.s.t("preview"));
       this.previewButton.disabled = ready === 0;
     }
     let number = 0;
@@ -157,7 +151,7 @@ export class EvidenceImportModal extends Modal {
     if (slip.label) row.createSpan({ cls: "ei-slip-label", text: slip.label, attr: { title: slip.label } });
     row.createSpan({
       cls: "ei-slip-note",
-      text: usable ? (slip.kind === "short" ? "短链 · 预览时展开" : "可预览") : slip.reason
+      text: usable ? this.s.t(slip.kind === "short" ? "shortLink" : "readable") : this.s.slipReason(slip, this.owner.settings.maxBatchSize)
     });
   }
 
@@ -174,7 +168,7 @@ export class EvidenceImportModal extends Modal {
     const known = new Set(extractShareUrls(this.inputText, 10).urls);
     const fresh = found.filter((url) => !known.has(url));
     if (!fresh.length) return;
-    const chip = holder.createEl("button", { cls: "ei-clip-chip", text: `剪贴板里有 ${fresh.length} 条小红书链接 · 填入` });
+    const chip = holder.createEl("button", { cls: "ei-clip-chip", text: this.s.clipboard(fresh.length) });
     chip.addEventListener("click", () => {
       this.inputText = [this.inputText.trim(), text.trim()].filter(Boolean).join("\n");
       textarea.value = this.inputText;
@@ -187,7 +181,7 @@ export class EvidenceImportModal extends Modal {
   /** Paste → Preview → Import, so it is always clear which step writes to the vault. */
   private renderSteps(current: 1 | 2 | 3, allDone = false): void {
     const steps = this.contentEl.createDiv({ cls: "ei-steps" });
-    ["粘贴", "预览", "导入"].forEach((label, index) => {
+    [this.s.t("stepPaste"), this.s.t("stepPreview"), this.s.t("stepImport")].forEach((label, index) => {
       const step = index + 1;
       if (index > 0) steps.createSpan({ cls: "ei-step-sep", text: "—" });
       const state = allDone || step < current ? "is-done" : step === current ? "is-current" : "";
@@ -209,18 +203,18 @@ export class EvidenceImportModal extends Modal {
       ? { urls: [SAMPLE_URL], rejected: [], truncated: false }
       : extractShareUrls(this.inputText, this.owner.settings.maxBatchSize);
     if (parsed.urls.length === 0) {
-      new Notice("没有找到受支持的小红书链接。");
+      new Notice(this.s.t("noLinks"));
       return;
     }
-    if (parsed.rejected.length) new Notice(`已忽略 ${parsed.rejected.length} 条不能导入的链接。`);
-    if (parsed.truncated) new Notice(`本批只预览前 ${this.owner.settings.maxBatchSize} 条唯一链接。`);
+    if (parsed.rejected.length) new Notice(this.s.ignored(parsed.rejected.length));
+    if (parsed.truncated) new Notice(this.s.truncated(this.owner.settings.maxBatchSize));
     this.busy = true;
     this.sampleMode = sample;
     if (sample) this.generateWithAi = false;
     const controller = new AbortController();
     this.controller = controller;
     this.progressStep = 2;
-    this.renderProgress("正在读取公开页面", 0, parsed.urls.length);
+    this.renderProgress(this.s.t("reading"), 0, parsed.urls.length);
     const service = this.createService(controller.signal);
     try {
       this.previews = await service.preview(parsed.urls, (progress) => {
@@ -235,7 +229,7 @@ export class EvidenceImportModal extends Modal {
       this.renderPreview();
     } catch (error) {
       if (!this.disposed) {
-        new Notice(controller.signal.aborted ? "已取消预览。" : `预览失败：${sanitizeDiagnostic(error)}`);
+        new Notice(controller.signal.aborted ? this.s.t("previewCancelled") : this.s.previewFailed(sanitizeDiagnostic(error)));
         this.renderInput();
       }
     } finally {
@@ -252,24 +246,24 @@ export class EvidenceImportModal extends Modal {
 
   private renderProgress(label: string, completed: number, total: number): void {
     this.stage = "other";
-    this.titleEl.setText("正在处理");
+    this.titleEl.setText(this.s.t("working"));
     this.contentEl.empty();
     this.renderSteps(this.progressStep);
     const card = this.contentEl.createDiv({ cls: "ap-card is-inset ei-progress" });
-    card.createDiv({ cls: "ei-progress-label", text: label });
+    card.createDiv({ cls: "ei-progress-label", text: this.s.progress(label) });
     const meter = card.createDiv({ cls: "ap-meter" });
     meter.createEl("i").style.setProperty("--ap-value", `${total ? Math.min(completed / total, 1) * 100 : 0}%`);
     card.createDiv({ cls: "ei-count", text: `${completed} / ${total}` }).toggleClass("ap-sig-num", this.owner.settings.serifNumbers);
     if (this.controller && !this.controller.signal.aborted) {
-      const foot = this.renderFoot("已完成的条目会保留，尚未开始的条目停止。");
-      const cancel = foot.createEl("button", { text: "取消" });
+      const foot = this.renderFoot(this.s.t("cancelFoot"));
+      const cancel = foot.createEl("button", { text: this.s.t("cancel") });
       cancel.addEventListener("click", () => this.controller?.abort());
     }
   }
 
   private renderPreview(): void {
     this.stage = "other";
-    this.titleEl.setText("核对后再导入");
+    this.titleEl.setText(this.s.t("checkTitle"));
     const { contentEl } = this;
     contentEl.empty();
     this.renderSteps(2);
@@ -279,14 +273,11 @@ export class EvidenceImportModal extends Modal {
     ).length;
     const failures = this.previews.length - successes;
     const summary = contentEl.createDiv({ cls: "ei-summary" });
-    summary.appendText("可选 ");
-    summary.createEl("strong", { text: String(selectable) });
-    summary.appendText(" 条 · 已排除重复/冲突 ");
-    summary.createEl("strong", { text: String(successes - selectable) });
-    summary.appendText(" 条 · 无法预览 ");
-    summary.createEl("strong", { text: String(failures) });
-    summary.appendText(" 条");
-    summary.createSpan({ cls: "ei-muted", text: "　预览阶段不会写入 Vault" });
+    for (const part of this.s.summary(selectable, successes - selectable, failures)) {
+      if (typeof part === "number") summary.createEl("strong", { text: String(part) });
+      else if (part) summary.appendText(part);
+    }
+    summary.createSpan({ cls: "ei-muted", text: `\u3000${this.s.t("previewNoWrite")}` });
 
     const list = contentEl.createDiv({ cls: "evidence-inbox-preview-list" });
     this.previews.forEach((item, index) => this.renderPreviewItem(list, item, index));
@@ -294,46 +285,46 @@ export class EvidenceImportModal extends Modal {
     const options = contentEl.createDiv({ cls: "ei-options" });
     const chosen = KNOWLEDGE_TEMPLATES.find((template) => template.id === this.template);
     const templateSetting = new Setting(options)
-      .setName("知识卡")
-      .setDesc(chosen?.description ?? "");
+      .setName(this.s.t("card"))
+      .setDesc(chosen ? this.s.templateDescription(chosen.id, chosen.description) : "");
     createObsidianPicker(
       this.app,
       templateSetting.controlEl,
-      KNOWLEDGE_TEMPLATES.map((template) => ({ value: template.id, label: template.label, desc: template.description })),
+      KNOWLEDGE_TEMPLATES.map((template) => ({ value: template.id, label: this.s.templateLabel(template.id, template.label), desc: this.s.templateDescription(template.id, template.description) })),
       this.template,
       (value: KnowledgeTemplateId) => {
         this.template = value;
         if (this.template === "raw") this.generateWithAi = false;
         this.renderPreview();
       },
-      "知识卡"
+      this.s.t("card")
     );
 
     new Setting(options)
-      .setName("本地化图片")
-      .setDesc("失败时保留远程图片引用，并把该条标为部分完成。")
+      .setName(this.s.t("localize"))
+      .setDesc(this.s.t("localizeDesc"))
       .addToggle((toggle) => toggle.setValue(this.localizeImages).onChange((value) => {
         this.localizeImages = value;
       }));
 
     const aiReady = this.owner.aiReady() && !this.sampleMode;
     const aiSetting = new Setting(options)
-      .setName("用 AI 生成知识卡")
+      .setName(this.s.t("ai"))
       .setDesc(this.sampleMode
-        ? "示例不调用 AI。"
+        ? this.s.t("aiSample")
         : aiReady
-        ? "会把标题、作者、标签、正文和设置中的“我的当前目标”发送到所选 AI 服务；图片不发送。"
-        : "AI 默认关闭。需要先在插件设置中启用，并在“AI 服务”里选好服务商、密钥和模型。")
+        ? this.s.t("aiReady")
+        : this.s.t("aiOff"))
       .addToggle((toggle) => toggle
         .setValue(this.generateWithAi)
         .setDisabled(this.template === "raw" || !aiReady)
         .onChange((value) => { this.generateWithAi = value; }));
     aiSetting.setDisabled(this.template === "raw");
 
-    const foot = this.renderFoot(failures ? `${failures} 条无法预览的链接会记进导入报告。` : "某一条失败不会中断其余项目。");
-    const back = foot.createEl("button", { text: "返回修改" });
+    const foot = this.renderFoot(failures ? this.s.failuresFoot(failures) : this.s.t("noBreak"));
+    const back = foot.createEl("button", { text: this.s.t("back") });
     back.addEventListener("click", () => this.renderInput());
-    const importButton = foot.createEl("button", { text: `导入 ${this.selected.size} 条`, cls: "mod-cta" });
+    const importButton = foot.createEl("button", { text: this.s.importCount(this.selected.size), cls: "mod-cta" });
     importButton.disabled = this.selected.size === 0;
     importButton.addEventListener("click", () => void this.runImport());
   }
@@ -345,15 +336,15 @@ export class EvidenceImportModal extends Modal {
       row.createSpan({ cls: "ei-check-spacer" });
       row.createDiv({ cls: "ei-thumb is-empty" });
       const meta = row.createDiv({ cls: "ei-meta" });
-      meta.createDiv({ cls: "ei-title", text: "无法预览" });
+      meta.createDiv({ cls: "ei-title", text: this.s.t("cannotPreview") });
       meta.createDiv({ cls: "ei-sub", text: item.reason });
       meta.createDiv({ cls: "ei-sub", text: item.recovery });
       meta.createDiv({ cls: "ei-path", text: item.displayUrl, attr: { title: item.displayUrl } });
-      row.createSpan({ cls: "ap-pill is-bad", text: "无法预览" });
+      row.createSpan({ cls: "ap-pill is-bad", text: this.s.t("cannotPreview") });
       return;
     }
     const blocked = Boolean(item.batchDuplicate || item.duplicatePath && item.duplicateManaged === false);
-    const checkbox = row.createEl("input", { cls: "ei-check", attr: { type: "checkbox", "aria-label": `选择：${item.source.title}` } });
+    const checkbox = row.createEl("input", { cls: "ei-check", attr: { type: "checkbox", "aria-label": this.s.select(item.source.title) } });
     checkbox.checked = this.selected.has(index);
     checkbox.disabled = blocked;
     checkbox.addEventListener("change", () => {
@@ -364,24 +355,24 @@ export class EvidenceImportModal extends Modal {
     // Remote images are not loaded here; the tile only shows how many will be saved.
     const thumb = row.createDiv({ cls: "ei-thumb" });
     thumb.createSpan({ cls: "ei-thumb-count", text: String(item.source.images.length) });
-    thumb.createSpan({ cls: "ei-thumb-unit", text: "图" });
+    thumb.createSpan({ cls: "ei-thumb-unit", text: this.s.t("pictures") });
     const meta = row.createDiv({ cls: "ei-meta" });
     meta.createDiv({ cls: "ei-title", text: item.source.title });
-    const kind = item.source.sourceKind === "video" ? " · 视频" : item.source.sourceKind === "image" ? " · 图文" : "";
-    meta.createDiv({ cls: "ei-sub", text: `${item.source.author} · ${item.source.images.length} 张图片${kind}` });
+    const kind = item.source.sourceKind === "video" ? this.s.t("video") : item.source.sourceKind === "image" ? this.s.t("imagePost") : "";
+    meta.createDiv({ cls: "ei-sub", text: this.s.byline(item.source.author, item.source.images.length, kind) });
     const excerpt = item.source.body.slice(0, 180);
-    meta.createDiv({ cls: "ei-excerpt", text: excerpt || "未提取到正文" });
+    meta.createDiv({ cls: "ei-excerpt", text: excerpt || this.s.t("noBody") });
     // Where it goes, in a few words; the full path is in the tooltip.
-    meta.createDiv({ cls: "ei-path", text: `存到 ${folderOf(item.plannedPath)}`, attr: { title: item.plannedPath } });
+    meta.createDiv({ cls: "ei-path", text: this.s.saveTo(folderOf(item.plannedPath, this.s.t("root"))), attr: { title: item.plannedPath } });
     if (item.duplicatePath && item.duplicateManaged) {
-      meta.createDiv({ cls: "ei-sub", text: "只刷新来源区；现有知识卡、“我的笔记”和其他用户内容保持原样。知识卡与 AI 选项只对新笔记生效。" });
+      meta.createDiv({ cls: "ei-sub", text: this.s.t("updateNote") });
     } else if (item.duplicatePath && !item.batchDuplicate) {
-      meta.createDiv({ cls: "ei-sub", text: "该同源笔记的来源区标记缺失或位置不对，本次不会下载图片、调用 AI 或修改文件。" });
+      meta.createDiv({ cls: "ei-sub", text: this.s.t("conflictNote") });
     }
-    if (item.batchDuplicate) row.createSpan({ cls: "ap-pill", text: "批内重复，已排除" });
-    else if (item.duplicatePath && item.duplicateManaged) row.createSpan({ cls: "ap-pill is-accent", text: "将安全更新" });
-    else if (item.duplicatePath) row.createSpan({ cls: "ap-pill is-warn", text: "同源冲突，已保护" });
-    else row.createSpan({ cls: "ap-pill is-good", text: "新建" });
+    if (item.batchDuplicate) row.createSpan({ cls: "ap-pill", text: this.s.t("pillBatchDup") });
+    else if (item.duplicatePath && item.duplicateManaged) row.createSpan({ cls: "ap-pill is-accent", text: this.s.t("pillUpdate") });
+    else if (item.duplicatePath) row.createSpan({ cls: "ap-pill is-warn", text: this.s.t("pillConflict") });
+    else row.createSpan({ cls: "ap-pill is-good", text: this.s.t("pillNew") });
   }
 
   private async runImport(): Promise<void> {
@@ -396,7 +387,7 @@ export class EvidenceImportModal extends Modal {
       generateWithAi: this.generateWithAi
     };
     this.progressStep = 3;
-    this.renderProgress("正在保存", 0, selectedPreviews.length);
+    this.renderProgress(this.s.t("saving"), 0, selectedPreviews.length);
     const service = this.createService(controller.signal);
     try {
       const batch = await service.importPreviews(selectedPreviews, options, (progress) => {
@@ -405,7 +396,7 @@ export class EvidenceImportModal extends Modal {
       this.renderResults(batch);
     } catch (error) {
       if (!this.disposed) {
-        new Notice(controller.signal.aborted ? "已取消；已经完成的条目不会回滚。" : `导入未完成：${sanitizeDiagnostic(error)}`);
+        new Notice(controller.signal.aborted ? this.s.t("importCancelled") : this.s.importFailed(sanitizeDiagnostic(error)));
         this.renderPreview();
       }
     } finally {
@@ -416,7 +407,7 @@ export class EvidenceImportModal extends Modal {
 
   private renderResults(batch: BatchImportResult): void {
     this.stage = "other";
-    this.titleEl.setText("导入结果");
+    this.titleEl.setText(this.s.t("results"));
     const { contentEl } = this;
     contentEl.empty();
     this.renderSteps(3, true);
@@ -424,26 +415,26 @@ export class EvidenceImportModal extends Modal {
     batch.results.forEach((result) => summary.set(result.outcome, (summary.get(result.outcome) ?? 0) + 1));
     const chips = contentEl.createDiv({ cls: "ei-summary" });
     for (const [outcome, count] of summary) {
-      chips.createSpan({ cls: `ap-pill ${OUTCOME_TONES[outcome]}`.trim(), text: `${OUTCOME_LABELS[outcome]} ${count}` });
+      chips.createSpan({ cls: `ap-pill ${OUTCOME_TONES[outcome]}`.trim(), text: `${this.s.outcome(outcome)} ${count}` });
     }
     const list = contentEl.createDiv({ cls: "evidence-inbox-results" });
     for (const result of batch.results) {
       const row = list.createDiv({ cls: `ei-item is-${result.outcome}` });
       const meta = row.createDiv({ cls: "ei-meta" });
       meta.createDiv({ cls: "ei-title", text: result.title });
-      if (result.path) meta.createDiv({ cls: "ei-path", text: `存到 ${folderOf(result.path)}`, attr: { title: result.path } });
+      if (result.path) meta.createDiv({ cls: "ei-path", text: this.s.saveTo(folderOf(result.path, this.s.t("root"))), attr: { title: result.path } });
       else if (result.displayUrl.startsWith("http")) meta.createDiv({ cls: "ei-path", text: result.displayUrl, attr: { title: result.displayUrl } });
       if (result.reason) meta.createDiv({ cls: "ei-sub", text: result.reason });
       if (result.warnings.length) meta.createDiv({ cls: "ei-sub", text: result.warnings.join("；") });
-      row.createSpan({ cls: `ap-pill ${OUTCOME_TONES[result.outcome]}`.trim(), text: OUTCOME_LABELS[result.outcome] });
+      row.createSpan({ cls: `ap-pill ${OUTCOME_TONES[result.outcome]}`.trim(), text: this.s.outcome(result.outcome) });
       if (result.path) {
-        const open = row.createEl("button", { text: "打开笔记" });
+        const open = row.createEl("button", { text: this.s.t("openNote") });
         open.addEventListener("click", () => void this.openPath(result.path!));
       }
     }
-    const foot = this.renderFoot(batch.reportPath ? "每次导入都会写一份报告。" : "");
+    const foot = this.renderFoot(batch.reportPath ? this.s.t("reportFoot") : "");
     if (batch.reportPath) {
-      const report = foot.createEl("button", { text: "打开导入报告" });
+      const report = foot.createEl("button", { text: this.s.t("openReport") });
       report.addEventListener("click", () => void this.openPath(batch.reportPath!));
     }
     const failedPreviewUrls = this.previews
@@ -459,13 +450,13 @@ export class EvidenceImportModal extends Modal {
       });
     const failedUrls = [...new Set([...failedPreviewUrls, ...partialOrFailedSourceUrls])];
     if (failedUrls.length) {
-      const retry = foot.createEl("button", { text: "重试失败项" });
+      const retry = foot.createEl("button", { text: this.s.t("retry") });
       retry.addEventListener("click", () => {
         this.inputText = failedUrls.join("\n");
         this.renderInput();
       });
     }
-    const done = foot.createEl("button", { text: "完成", cls: "mod-cta" });
+    const done = foot.createEl("button", { text: this.s.t("done"), cls: "mod-cta" });
     done.addEventListener("click", () => this.close());
   }
 

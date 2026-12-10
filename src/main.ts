@@ -2,6 +2,7 @@ import { Notice, Plugin } from "obsidian";
 import { normalizeSettings, type EvidenceInboxSettings } from "./settings";
 import { ObsidianHttpGateway } from "./network/http";
 import { EvidenceImportModal } from "./ui/import-modal";
+import { Strings } from "./ui/i18n";
 import { EvidenceInboxOnboardingModal } from "./ui/onboarding-modal";
 import { EvidenceInboxSettingTab } from "./ui/settings-tab";
 import { decorateNoteZones } from "./ui/note-zones";
@@ -15,6 +16,7 @@ export default class EvidenceInboxPlugin extends Plugin {
   ai!: AiClient;
   readonly http = new ObsidianHttpGateway();
   private importModal: EvidenceImportModal | null = null;
+  readonly strings = new Strings();
 
   async onload(): Promise<void> {
     const loaded: unknown = await this.loadData();
@@ -28,15 +30,15 @@ export default class EvidenceInboxPlugin extends Plugin {
     this.applyTidyProperties();
     this.addSettingTab(new EvidenceInboxSettingTab(this.app, this));
     this.registerMarkdownPostProcessor((element, context) => decorateNoteZones(element, context));
-    this.addRibbonIcon("inbox", "导入小红书笔记", () => this.openImportModal());
+    this.addRibbonIcon("inbox", this.strings.t("ribbon"), () => this.openImportModal());
     this.addCommand({
       id: "import-xhs-links",
-      name: "导入小红书公开链接",
+      name: this.strings.t("cmdImport"),
       callback: () => this.openImportModal()
     });
     this.addCommand({
       id: "quick-start",
-      name: "打开快速开始说明",
+      name: this.strings.t("cmdGuide"),
       callback: () => this.openOnboarding()
     });
     // obsidian://evidence-inbox?url=… opens the import window with the link filled in; nothing is fetched until Preview.
@@ -67,7 +69,7 @@ export default class EvidenceInboxPlugin extends Plugin {
   openImportModal(initialText = "", sample = false): void {
     if (this.importModal) {
       if (initialText && this.importModal.appendInput(initialText)) return;
-      new Notice("导入窗口已经开着，请先完成当前操作。");
+      new Notice(this.strings.t("alreadyOpen"));
       return;
     }
     this.importModal = new EvidenceImportModal(this.app, this, initialText, sample);

@@ -2,6 +2,7 @@ import type { KnowledgeCard, KnowledgeTemplateId, WriteNoteInput } from "../type
 import { createPlaceholderCard, getTemplateDefinition } from "./knowledge-templates";
 import { stripUrlSecrets } from "./security";
 import { noteClassName } from "./note-class";
+import { SAMPLE_NOTE_ID } from "./sample";
 
 export const MANAGED_START = "<!-- evidence-inbox:managed:start -->";
 export const MANAGED_END = "<!-- evidence-inbox:managed:end -->";
@@ -119,7 +120,8 @@ function renderKnowledgeCard(card: KnowledgeCard): string {
 /** People-facing properties first (source, author, dates, tags), then the ones the plugin keeps for itself. */
 export function managedFrontmatter(input: WriteNoteInput): Record<string, string | string[] | boolean> {
   return {
-    source_url: input.source.canonicalUrl,
+    // The sample is made up: no address to point at.
+    ...(input.source.sourceId === SAMPLE_NOTE_ID ? {} : { source_url: input.source.canonicalUrl }),
     source_author: input.source.author,
     // Date and date-time forms that Obsidian's properties panel shows as dates, not long ISO strings.
     ...(input.source.publishedAt ? { published_at: localDate(input.source.publishedAt) } : {}),
@@ -196,7 +198,10 @@ export function renderManagedBlock(input: WriteNoteInput): string {
   return [
     MANAGED_START,
     `> [!ei-source] ${safeSourceText(source.author) || "未知作者"}${published}`,
-    `> [在小红书打开原帖](${source.canonicalUrl}) · 存于 ${localDateTime(source.capturedAt)}`,
+    // The bundled sample has no post behind it: a link would open a page that does not exist.
+    source.sourceId === SAMPLE_NOTE_ID
+      ? `> 示例笔记，没有原帖可打开 · 存于 ${localDateTime(source.capturedAt)}`
+      : `> [在小红书打开原帖](${source.canonicalUrl}) · 存于 ${localDateTime(source.capturedAt)}`,
     "",
     warnings.length ? ["> [!warning] 需要留意", ...warnings.map((warning) => `> - ${safeSourceText(warning)}`)].join("\n") : "",
     "",

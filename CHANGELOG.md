@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The import window speaks your Obsidian language.** In English or Japanese Obsidian, the import window, the quick start, the ribbon tooltip and the two commands are now in English or Japanese instead of Chinese. Chinese Obsidian looks the same as before. Settings, saved notes and the import report stay in Chinese, and the README says so.
+- **The preview names the whole folder.** *Saves to* now shows the full path from the vault root (`Evidence Inbox/小红书/`), not only the last folder.
+- **The sample note has no dead link.** The made-up sample used to link to a post that does not exist; its source line now says it is a sample with no post to open, and it has no `source_url`. Real posts keep both.
+
 ## 0.5.0
 
 - **AI model picker.** A model you pick from the list is saved, so Test and requests use the model the menu shows. With no model chosen the menu says *Choose a model*; for Claude Code, Codex and Antigravity on this computer it says *Use the CLI's default*, and the program keeps choosing its own model as before. Opening settings never changes a saved model. Gemini through Antigravity (agy) on this computer is now one of the services that need no key (desktop only).

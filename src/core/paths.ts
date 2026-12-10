@@ -72,8 +72,9 @@ export function mediaExtension(contentType: string, remoteUrl: string): string {
 }
 
 /** "Evidence Inbox/小红书/某条.md" → "小红书/": the last folder only, so the line stays short. */
-export function folderOf(path: string): string {
+/** The folder a file goes into, from the vault root, so the preview names the place it really lands. */
+export function folderOf(path: string, root = "库根目录"): string {
   const parts = path.split("/").slice(0, -1);
-  if (!parts.length) return "库根目录";
-  return `${parts[parts.length - 1]}/`;
+  if (!parts.length) return root;
+  return `${parts.join("/")}/`;
 }

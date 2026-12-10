@@ -32,8 +32,8 @@ describe("vault paths", () => {
   });
 
   it("names the destination folder in a few words", () => {
-    expect(folderOf("Evidence Inbox/小红书/2026-10 某条笔记.md")).toBe("小红书/");
-    expect(folderOf("a/b/c/d.md")).toBe("c/");
+    expect(folderOf("Evidence Inbox/小红书/2026-10 某条笔记.md")).toBe("Evidence Inbox/小红书/");
+    expect(folderOf("a/b/c/d.md")).toBe("a/b/c/");
     expect(folderOf("note.md")).toBe("库根目录");
   });
 });

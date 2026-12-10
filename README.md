@@ -10,6 +10,8 @@
   <img src="assets/readme/demo-light.svg" width="100%" alt="Three steps with a made-up post. Paste share links: the import window numbers each link and flags one that is not from Xiaohongshu. Source kept: the note is named after the post and opens with one source line, author, date and link to the original. Images saved: the post's picture sits in the note.">
 </picture>
 
+<p align="center"><b>Interface:</b> the import window, quick start, ribbon and commands follow Obsidian's language (English, Chinese or Japanese). Settings, saved notes and the import report are in Chinese.</p>
+
 ## Why
 
 Bookmarks inside an app are easy to collect and hard to use: the post may disappear, the link carries tracking parameters, and nothing separates what the author said from what you concluded. Evidence Inbox saves a public post into your vault with its source, keeps the author's content apart from your own notes, and lets you add a structured card for the part you want to act on.
@@ -45,8 +47,8 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 1. Download `main.js`, `manifest.json` and `styles.css` (or the zip) from the latest release.
 2. Put them into `<your vault>/.obsidian/plugins/evidence-inbox/`.
 3. **Settings → Community plugins**, reload, enable **Evidence Inbox**. Requires Obsidian desktop 1.13.0 or later.
-4. Click the inbox icon in the ribbon, or run **导入小红书公开链接**.
-5. No link at hand? Press **用示例试试** in the import window or the quick start to preview a made-up post offline. A saved sample is marked `sample: true`.
+4. Click the inbox icon in the ribbon, or run **Import public Xiaohongshu links**.
+5. No link at hand? Press **Try the sample** in the import window or the quick start to preview a made-up post offline. A saved sample is marked `sample: true` and has no link, since there is no real post behind it.
 
 Nothing opens on its own at startup. The quick start opens from **使用说明** in the import window, the command **打开快速开始说明**, or the first row in settings.
 
@@ -190,7 +192,9 @@ pnpm run check   # 类型检查、测试、生产构建
 
 ## 第一次导入
 
-手边没有链接时，在导入窗口或快速开始说明里点“用示例试试”，离线预览一篇虚构笔记；保存后带 `sample: true`，方便删除。
+手边没有链接时，在导入窗口或快速开始说明里点“用示例试试”，离线预览一篇虚构笔记；保存后带 `sample: true`，方便删除；示例没有真实原帖，所以笔记里不放原帖链接。
+
+导入窗口、快速开始说明、功能区图标和命令跟着 Obsidian 的语言显示中文、英文或日文；设置页、保存的笔记和导入报告都是中文。
 
 启动时什么都不会自己弹出来。快速开始说明在导入窗口的“使用说明”、命令“打开快速开始说明”或设置第一行里打开。
 
@@ -351,7 +355,8 @@ pnpm run build
 - ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク・保存日時）を置きます。
 - **次の版からノートの形式が変わります**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** Dataview や Bases では、日付を文字列ではなく日付として比べてください。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
-- 手元にリンクがなくても、取り込み画面かクイックスタートの「用示例试试」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。クイックスタートは取り込み画面の「使用说明」、コマンド「打开快速开始说明」、設定の最初の行から開けます。
+- 手元にリンクがなくても、取り込み画面かクイックスタートの「サンプルで試す」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。クイックスタートは取り込み画面の「使い方」、コマンド「クイックスタートを開く」、設定の最初の行から開けます。
+- 取り込み画面、クイックスタート、リボン、コマンドは Obsidian の言語（日本語・中国語・英語）に合わせて表示します。設定、保存されるノート、取り込みレポートは中国語です。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。
 - 通信は、貼ったリンクの小紅書ページ（1 件ずつ、約 1 秒おき）、画像、任意で設定した AI だけです。小紅書の HTTPS だけに限り、リダイレクトのたびに宛先を確認し、内部ネットワークへの接続を拒否します。
 - AI は任意で、初期設定ではオフです。OpenAI、Anthropic、Gemini、DeepSeek などのほか、この PC の Claude Code や Codex も使えます。キーは Obsidian のキーチェーンに共通の名前で保存し、ほかのプラグインと共有できます。

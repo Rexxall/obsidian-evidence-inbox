@@ -92,15 +92,14 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
 ## Changelog
 
-**Next version.** No window opens by itself at startup any more; the quick start is a smaller sheet.
-
-**Also in the next version: note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
-
-**0.4.2**
+**0.5.0**
 
 - Pages and images download again on Obsidian versions with a newer Node (0.4.1 failed with *Invalid IP address*).
 - The import window has its styles back, and *用示例试试* previews a made-up post offline.
+- No window opens by itself at startup any more; the quick start is a smaller sheet.
 - When Xiaohongshu sends a request to its login or verification page, the preview says so, with the platform's code, instead of reporting a disallowed redirect.
+- The AI model menu saves only the model you pick; with none chosen, local CLIs keep their own default.
+- **Note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
 
 **0.4.1**
 
@@ -137,7 +136,7 @@ Full notes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-`0.4.2 beta`. 104 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
+`0.5.0 beta`. 104 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
 
 ## License
 

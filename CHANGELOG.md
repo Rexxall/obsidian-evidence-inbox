@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - **AI model picker.** A model you pick from the list is saved, so Test and requests use the model the menu shows. With no model chosen the menu says *Choose a model*; for Claude Code, Codex and Antigravity on this computer it says *Use the CLI's default*, and the program keeps choosing its own model as before. Opening settings never changes a saved model. Gemini through Antigravity (agy) on this computer is now one of the services that need no key (desktop only).
 - **Pages and images download again.** Since 0.4.1, Obsidian versions with a newer Node could fail to download pages and images with *Invalid IP address*. The plugin still checks that each address is public; it now answers Node in the form it asks for.
@@ -9,7 +9,6 @@
 - The first and last rows of the import options keep their spacing instead of touching the edge of the group.
 - When Xiaohongshu sends the request to its login or verification page, the preview says the platform did not let the anonymous visit through, with its numeric code, instead of *the redirect target is not allowed*. The plugin still does not log in or work around the check.
 - The preview names a post's type in Chinese (视频 or 图文) instead of showing `image`, `video` or `unknown`.
-
 - **No window opens by itself.** The quick start no longer appears on startup; open it from *使用说明* in the import window, the command palette or settings. It is also a smaller sheet.
 
 **Note format change.** Notes saved from this version on use a new layout. Notes you already have are not renamed, moved or rewritten; importing the same post again refreshes only its source region and the property values, and keeps its file name, its property order, your card and your notes.

@@ -1,4 +1,4 @@
-// Generated from rex-ai-kit 0.2.0. Do not edit here.
+// Generated from rex-ai-kit 0.5.0. Do not edit here.
 /** The four wire formats every provider speaks one of. */
 export type Protocol = 'openai' | 'anthropic' | 'gemini' | 'ollama' | 'cli';
 
@@ -44,7 +44,7 @@ export interface Provider {
 	/** One line the settings page shows under the provider, e.g. a privacy note. */
 	hint?: string | undefined;
 	/** Runs a program on this computer; only offered on desktop and only when the plugin opts in. */
-	localAgent?: 'claude' | 'codex' | undefined;
+	localAgent?: 'claude' | 'codex' | 'agy' | undefined;
 }
 
 export type ContentPart =
@@ -69,6 +69,12 @@ export interface CompleteOptions {
 	onText?: ((delta: string) => void) | undefined;
 	/** Give up after this many milliseconds with an AiError of kind 'timeout'. */
 	timeoutMs?: number | undefined;
+	/**
+	 * Local agents that save every conversation (agy): delete the one this request made once it ends.
+	 * Only the id the agent printed for this run is deleted; without a clear id nothing is.
+	 * A failed delete never fails the request; it is logged.
+	 */
+	cleanupConversation?: boolean | undefined;
 }
 
 export interface Usage {

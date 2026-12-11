@@ -165,9 +165,80 @@ describe("window language, second review", () => {
   it("names the commands in English in the English README, and keeps patch fixes out of 0.5.0", () => {
     const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
     const english = readme.slice(0, readme.indexOf("\n## ", readme.indexOf("## Install") + 1));
-    expect(english).not.toContain("打开快速开始说明");
+    // 0.5.0 shows the Chinese names; from the next version they follow the window language. Both are named.
+    const quickStart = english.split("\n").find((line) => line.startsWith("Nothing opens on its own")) ?? "";
+    expect(quickStart).toContain("使用说明");
+    expect(quickStart).toContain("Open the quick start guide");
+    expect(quickStart).toContain("0.5.0");
     const v050 = readme.slice(readme.indexOf("**0.5.0**"), readme.indexOf("**0.4.1**"));
     expect(v050).not.toContain("keeps their ISO dates");
     expect(v050).not.toContain("leaves a `source_title`");
+  });
+});
+
+describe("0.5.0 regressions, third review, without a vault", () => {
+  const body = (text: string) => `> [!ei-source] 作者\n\n## 原始内容\n\n${text}`;
+
+  it("never writes into a fence opened in a list item", async () => {
+    const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    const quote = ["```", MANAGED_START, "我手写的说明", MANAGED_END, "```"].join("\n");
+    const note = [
+      "---", "a: 1", "---", "",
+      "- ```", "  print(1)", "  ```", "",
+      MANAGED_START, body("旧正文"), MANAGED_END, "",
+      "<!-- evidence-inbox:user:start -->", "## 我的笔记", "", quote, "<!-- evidence-inbox:user:end -->", ""
+    ].join("\n");
+    const merged = mergeManagedBlock(note, `${MANAGED_START}\n${body("新正文")}\n${MANAGED_END}`);
+    expect(merged.content).toContain(quote);
+    if (merged.replaced) {
+      expect(merged.content).not.toContain("旧正文");
+      expect(merged.content.indexOf("新正文")).toBeLessThan(merged.content.indexOf("## 我的笔记"));
+    }
+  });
+
+  it("refreshes a note that quotes the markers in a fence inside a callout", async () => {
+    const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    const callout = ["> [!note] 引用", "> ```", `> ${MANAGED_START}`, `> ${MANAGED_END}`, "> ```"].join("\n");
+    const note = [MANAGED_START, body("旧正文"), MANAGED_END, "", callout, ""].join("\n");
+    const merged = mergeManagedBlock(note, `${MANAGED_START}\n${body("新正文")}\n${MANAGED_END}`);
+    expect(merged.replaced).toBe(true);
+    expect(merged.content).toContain(callout);
+    expect(merged.content).toContain("新正文");
+  });
+
+  it("skips when a quoted pair is not inside any fence", async () => {
+    const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    const note = [MANAGED_START, "我手写的说明", MANAGED_END, "", MANAGED_START, body("旧正文"), MANAGED_END, ""].join("\n");
+    expect(mergeManagedBlock(note, `${MANAGED_START}\n${body("新")}\n${MANAGED_END}`).replaced).toBe(false);
+  });
+
+  it("imports a picture post whose summary is just 404", () => {
+    const html = [
+      "<html><head><title>404 乐队现场 - 小红书</title>",
+      `<meta property="og:url" content="https://www.xiaohongshu.com/explore/${ID}">`,
+      '<meta property="og:description" content="404">',
+      '<meta name="author" content="乐迷">',
+      '<meta property="og:image" content="https://sns-webpic-qc.xhscdn.com/band.jpg">',
+      "</head><body></body></html>"
+    ].join("");
+    const parsed = parseXhsPage(html, { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` });
+    expect(parsed.images).toHaveLength(1);
+  });
+
+  it("puts the platform's error code back in English and Japanese", async () => {
+    const { Strings } = await import("../src/ui/i18n");
+    const text = "小红书没有放行这次匿名访问，转到了登录或验证页（代码 300012）。插件不登录，也不绕过验证。";
+    expect(new Strings("en").diagnostic(text)).toContain("300012");
+    expect(new Strings("ja").diagnostic(text)).toContain("300012");
+    expect(new Strings("en").diagnostic("检测到循环重定向，已停止请求。")).not.toMatch(/\p{Script=Han}/u);
+  });
+
+  it("offers AI only for the real posts that will be imported", async () => {
+    const { aiTargets } = await import("../src/import/import-service");
+    const sample = { kind: "success", source: { sample: true } };
+    const real = { kind: "success", source: {} };
+    const items = [sample, real] as unknown as Parameters<typeof aiTargets>[0];
+    expect(aiTargets(items, new Set([0, 1]))).toEqual({ real: 1, sample: 1 });
+    expect(aiTargets(items, new Set([0]))).toEqual({ real: 0, sample: 1 });
   });
 });

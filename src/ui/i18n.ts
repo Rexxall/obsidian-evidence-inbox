@@ -215,7 +215,10 @@ export class Strings {
     for (const [pattern, en, jp] of DIAGNOSTICS) {
       const match = text.match(pattern);
       if (!match) continue;
-      const fill = (value: string) => value.replace(/\$(\d)/g, (_, n: string) => match[Number(n)] ?? "");
+      // `$1` is the captured value; `$1?(…)` is the bracketed part, shown only when there is a value.
+      const fill = (value: string) => value
+        .replace(/\$(\d)\?\(([^)]*)\)/g, (_, n: string, part: string) => match[Number(n)] ? part.replace("#", match[Number(n)]!) : "")
+        .replace(/\$(\d)/g, (_, n: string) => match[Number(n)] ?? "");
       return fill(ja ? jp : en);
     }
     return text;
@@ -245,7 +248,13 @@ const DIAGNOSTICS: Array<[RegExp, string, string]> = [
   [/^网络请求超时，请稍后重试。$/, "The request timed out; try again later.", "通信がタイムアウトしました。しばらくしてからもう一度お試しください。"],
   [/^操作已取消。$/, "Cancelled.", "キャンセルしました。"],
   [/^示例模式不联网。$/, "The sample never goes online.", "サンプルはネットに接続しません。"],
-  [/^小红书没有放行这次匿名访问，转到了登录或验证页(?:（代码 (\d+)）)?。插件不登录，也不绕过验证。$/, "Xiaohongshu did not let the anonymous visit through and sent it to its sign-in or verification page. The plugin does not sign in or get around the check.", "小紅書が匿名のアクセスを通さず、ログインか認証のページに転送しました。プラグインはログインせず、認証を回避しません。"],
+  [/^小红书没有放行这次匿名访问，转到了登录或验证页(?:（代码 (\d+)）)?。插件不登录，也不绕过验证。$/, "Xiaohongshu did not let the anonymous visit through and sent it to its sign-in or verification page$1?( (code #)). The plugin does not sign in or get around the check.", "小紅書が匿名のアクセスを通さず、ログインか認証のページに転送しました$1?(（コード #）)。プラグインはログインせず、認証を回避しません。"],
+  [/^检测到循环重定向，已停止请求。$/, "The page kept redirecting in a loop; the request stopped.", "転送がループしたため、リクエストを止めました。"],
+  [/^重定向次数过多，已停止请求。$/, "Too many redirects; the request stopped.", "転送が多すぎるため、リクエストを止めました。"],
+  [/^网络目标(?:不是公开地址|解析到非公开地址)，已停止请求。$/, "The address is not a public one; the request stopped.", "公開アドレスではないため、リクエストを止めました。"],
+  [/^服务器返回了不受支持的压缩格式。$/, "The server answered in a compression format the plugin cannot read.", "サーバーが対応していない圧縮形式で返しました。"],
+  [/^响应超过 (\d+) MB 限制。$/, "The answer is over the $1 MB limit.", "応答が $1 MB の上限を超えています。"],
+  [/^这次只读到页面摘要，没有帖子数据（可能是登录、删除或错误页）；已存的原文没有改动，稍后再试。$/, "Only the page summary came back, without the post data (perhaps a sign-in, deleted or error page); the saved text was not changed. Try again later.", "ページの概要だけが返り、投稿データがありませんでした（ログイン・削除・エラーのページかもしれません）。保存済みの本文は変えていません。時間をおいてお試しください。"],
   [/^重定向目标不在允许的小红书域名或路径中。$/, "The redirect led outside the allowed Xiaohongshu addresses.", "転送先が許可された小紅書のアドレスではありません。"],
   [/^收藏里失效的帖子无法再取回；如果你之前存过，库里的那篇不会被改动。$/, "A post that is gone cannot be fetched again; a copy you saved earlier stays as it is.", "消えた投稿はもう取得できません。以前保存したノートはそのまま残ります。"],
   [/^确认它是公开笔记而不是主页\/专辑，并在浏览器中检查链接仍可打开。$/, "Check that it is a public post, not a profile or board, and that the link still opens in a browser.", "プロフィールやボードではなく公開ノートであること、ブラウザでリンクが開けることを確認してください。"],

@@ -737,8 +737,8 @@ describe("0.5.0 regressions", () => {
     const annotated = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9, 9]).buffer;
     binaryFiles.set(samplePicture, annotated);
     const second = await run();
-    // Without the sample's mark it is no longer known to be the sample's picture: left alone, not embedded.
-    expect(second.results[0]?.outcome).toBe("partial");
+    // The note already embeds it, so it stays the sample's picture: kept as edited, and still embedded.
+    expect(second.results[0]?.outcome).toBe("updated");
     expect(binaryFiles.get(samplePicture)).toBe(annotated);
   });
 
@@ -1052,5 +1052,99 @@ describe("0.5.0 regressions, second review", () => {
       expect.arrayContaining(["Evidence Inbox/小红书/周记.md", "Evidence Inbox/小红书/周记-2.md"])
     );
     expect(previews[2]?.kind === "success" && previews[2].plannedPath).toBe("Evidence Inbox/小红书/周记-2.md");
+  });
+});
+
+describe("0.5.0 regressions, third review", () => {
+  const samplePicture = "Evidence Inbox/Assets/000000000000000000000001-01.png";
+  const runSample = async (app: App, localizeImages = true) => {
+    const settings = normalizeSettings({});
+    const previews = await EvidenceImportService.forSample(app, settings).preview([SAMPLE_URL]);
+    return EvidenceImportService.forSample(app, settings)
+      .importPreviews(previews, { template: "raw", localizeImages, generateWithAi: false });
+  };
+  /** A sample picture as 0.5.0 and 7b10461 drew it: a PNG without the sample's mark. */
+  const oldPicture = () => Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)).buffer;
+
+  for (const localizeImages of [true, false]) {
+    it(`keeps the pictures an older version saved for the sample (local images ${localizeImages ? "on" : "off"})`, async () => {
+      const { app, textFiles, binaryFiles } = fakeApp();
+      const first = await runSample(app);
+      const path = first.results[0]!.path!;
+      for (const key of [...binaryFiles.keys()]) binaryFiles.set(key, oldPicture());
+      const second = await runSample(app, localizeImages);
+      expect(second.results[0]?.outcome).toBe("updated");
+      expect(textFiles.get(path)).toContain(`![[${samplePicture}]]`);
+      expect(textFiles.get(path)).toContain("![[Evidence Inbox/Assets/000000000000000000000001-02.png]]");
+    });
+  }
+
+  it("refreshes the sample even when one picture cannot be read", async () => {
+    const { app } = fakeApp();
+    await runSample(app);
+    const vault = app.vault as unknown as { readBinary: (file: { path: string }) => Promise<ArrayBuffer> };
+    const read = vault.readBinary;
+    vault.readBinary = async (file) => {
+      if (file.path === samplePicture) throw new Error("EACCES: permission denied");
+      return read(file);
+    };
+    for (const localizeImages of [true, false]) {
+      const again = await runSample(app, localizeImages);
+      expect(again.results[0]?.outcome).not.toBe("failed");
+    }
+  });
+
+  const pageOnly = (id: string, title: string, description: string, extra = "") => [
+    `<html><head><title>${title}</title>`,
+    `<meta property="og:url" content="https://www.xiaohongshu.com/explore/${id}">`,
+    `<meta property="og:description" content="${description}">`,
+    `</head><body>${extra}</body></html>`
+  ].join("");
+
+  for (const [name, html] of [
+    ["a sign-in page", (id: string) => pageOnly(id, "请登录后继续浏览 - 小红书", "登录后即可查看完整笔记")],
+    ["a missing-page notice", (id: string) => pageOnly(id, "小红书", "页面不存在，请检查链接后重试")],
+    ["a deleted notice with an empty detail object", (id: string) => pageOnly(id, "该笔记已删除 - 小红书", "作者已删除这篇笔记",
+      `<script>window.__INITIAL_STATE__={"note":{"noteDetailMap":{"${id}":{}}}};</script>`)]
+  ] as const) {
+    it(`never replaces a saved post with ${name}`, async () => {
+      const { app, textFiles } = fakeApp();
+      const id = "67abc1230000000012345673";
+      const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null)
+        .importPreviews([preview(source(id))], { template: "raw", localizeImages: false, generateWithAi: false });
+      const path = first.results[0]!.path!;
+      const before = textFiles.get(path);
+      const service = new EvidenceImportService(app, normalizeSettings({}), new FixedPageHttp(html(id)), null);
+      const previews = await service.preview([`https://www.xiaohongshu.com/explore/${id}`]);
+      const batch = await service.importPreviews(previews, { template: "raw", localizeImages: false, generateWithAi: false });
+      expect(textFiles.get(path)).toBe(before);
+      expect(["skipped", "failed"]).toContain(batch.results[0]?.outcome);
+    });
+  }
+
+  it("still creates a new note from a page that has only Open Graph data", async () => {
+    const { app, textFiles } = fakeApp();
+    const id = "67abc1230000000012345674";
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FixedPageHttp(pageOnly(id, "周末去镰仓 - 小红书", "海边走了一圈")), null);
+    const batch = await service.importPreviews(await service.preview([`https://www.xiaohongshu.com/explore/${id}`]), { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(batch.results[0]?.outcome).toBe("partial");
+    expect(textFiles.get(batch.results[0]!.path!)).toContain("海边走了一圈");
+  });
+
+  it("keeps preview names apart when the file system folds the long s", async () => {
+    const { app } = fakeApp();
+    class FoldHttp extends FakeHttp {
+      override async getText(url = ""): Promise<HttpTextResponse> {
+        const id = url.match(/[0-9a-f]{24}/)![0];
+        const title = id.endsWith("51") ? "study" : "\u017ftudy";
+        return { status: 200, headers: {}, text: `<script>window.__INITIAL_STATE__={"note":{"noteDetailMap":{"${id}":{"note":{"id":"${id}","title":"${title}","desc":"正文","user":{"nickname":"作者"}}}}}};</script>` };
+      }
+    }
+    const previews = await new EvidenceImportService(app, normalizeSettings({}), new FoldHttp(), null).preview([
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000051",
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000052"
+    ]);
+    const planned = previews.map((item) => item.kind === "success" ? item.plannedPath.normalize("NFKC").toLowerCase() : "");
+    expect(planned[0]).not.toBe(planned[1]);
   });
 });

@@ -140,7 +140,19 @@ function selectNote(state: JsonRecord | null, requestedNoteId: string | null): {
   if (!id) return null;
   const detail = asRecord(detailMap[id]);
   const note = asRecord(detail?.note) ?? detail;
-  return note ? { id, note } : null;
+  // An empty detail (`{}`) is not a post: error shells can carry one next to a notice.
+  return note && hasNoteContent(note) ? { id, note } : null;
+}
+
+function hasNoteContent(note: JsonRecord): boolean {
+  return ["id", "noteId", "title", "displayTitle", "desc", "content", "imageList", "images", "user", "video", "type"]
+    .some((key) => {
+      const value = note[key];
+      if (value === undefined || value === null || value === "") return false;
+      if (Array.isArray(value)) return value.length > 0;
+      if (typeof value === "object") return Object.keys(value).length > 0;
+      return true;
+    });
 }
 
 function extractAuthor(note: JsonRecord): string {
@@ -218,8 +230,8 @@ export interface ParseXhsPageOptions {
   capturedAt?: string;
 }
 
-const DELETED_NOTICE = /^(?:抱歉[，,]?\s*)?(?:(?:作者|用户)?已删除(?:这篇|该|此)?(?:笔记|内容|帖子)|(?:这篇|该|此|当前)?(?:笔记|内容|页面|帖子)(?:已被?(?:作者)?删除|不存在|已失效|已下架|无法(?:浏览|查看|访问)|暂时无法(?:浏览|查看)|仅作者可见)|(?:page )?not found|404)$/i;
-const CHALLENGE_NOTICE = /^(?:captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|请(?:先)?登录(?:后查看)?|登录)$/i;
+const DELETED_NOTICE = /^(?:抱歉[，,]?\s*)?(?:(?:作者|用户)?已删除(?:这篇|该|此)?(?:笔记|内容|帖子)|(?:这篇|该|此|当前)?(?:笔记|内容|页面|帖子)(?:已被?(?:作者)?删除|不存在|已失效|已下架|无法(?:浏览|查看|访问)|暂时无法(?:浏览|查看)|仅作者可见))$/i;
+const CHALLENGE_NOTICE = /^(?:captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|登录|请(?:先)?登录.{0,12}|登录后(?:即可)?(?:查看|浏览).{0,12})$/i;
 
 /** True when the whole text, without the site name and closing punctuation, is a platform notice. */
 function isNoticeText(value: string, notice: RegExp): boolean {
@@ -284,6 +296,7 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const author = extractAuthor(note) || getMetaContent(html, "author") || "未知作者";
   const images = extractImages(note, html);
   // The title is read as a whole notice ("安全验证 - 小红书"), so a post titled 《网页显示页面不存在时怎么办》 is not one.
+  // These notice rules only give a clearer message; a refresh never replaces a saved post with an Open Graph-only page.
   const hasChallengeShell = isNoticeText(getHtmlTitle(html), CHALLENGE_NOTICE)
     || /(?:id|class)=["'][^"']*(?:captcha|verify|error-page)[^"']*["']/i.test(html);
   if (!selected && hasChallengeShell) {

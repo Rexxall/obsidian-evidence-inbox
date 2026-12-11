@@ -4,7 +4,7 @@ import type { ImportOptions, ImportResult, KnowledgeTemplateId, PreviewItem } fr
 import { KNOWLEDGE_TEMPLATES } from "../core/knowledge-templates";
 import { classifyShareInput, extractShareUrls, type ShareSlip } from "../core/urls";
 import { sanitizeDiagnostic } from "../core/security";
-import { EvidenceImportService, type BatchImportResult } from "../import/import-service";
+import { EvidenceImportService, aiTargets, type BatchImportResult } from "../import/import-service";
 import { createObsidianPicker } from "./obsidian-picker";
 import { folderOf } from "../core/paths";
 import { SAMPLE_URL } from "../core/sample";
@@ -311,21 +311,25 @@ export class EvidenceImportModal extends Modal {
         this.localizeImages = value;
       }));
 
-    // The sample is never sent to AI, also when its link was pasted or retried.
-    const hasSample = this.sampleMode || this.previews.some((item) => item.kind === "success" && item.source.sample === true);
-    const aiReady = this.owner.aiReady() && !hasSample;
+    // Decided by the posts about to be imported: real posts go to AI when it is on, the sample never does. A mixed
+    // batch shows what is sent, plus that the sample is left out.
+    const targets = aiTargets(this.previews, this.selected);
+    const aiReady = this.owner.aiReady() && targets.real > 0;
+    const aiDesc = targets.real === 0 && targets.sample > 0
+      ? this.s.t("aiSample")
+      : aiReady
+      ? [this.s.t("aiReady"), targets.sample ? this.s.t("aiSample") : ""].filter(Boolean).join(" ")
+      : this.s.t("aiOff");
+    const aiLocked = this.template === "raw" || !aiReady;
+    if (aiLocked) this.generateWithAi = false;
     const aiSetting = new Setting(options)
       .setName(this.s.t("ai"))
-      .setDesc(hasSample
-        ? this.s.t("aiSample")
-        : aiReady
-        ? this.s.t("aiReady")
-        : this.s.t("aiOff"))
+      .setDesc(aiDesc)
       .addToggle((toggle) => toggle
         .setValue(this.generateWithAi)
-        .setDisabled(this.template === "raw" || !aiReady)
         .onChange((value) => { this.generateWithAi = value; }));
-    aiSetting.setDisabled(this.template === "raw");
+    // One switch for the row and its toggle, so neither re-enables the other.
+    aiSetting.setDisabled(aiLocked);
 
     const foot = this.renderFoot(failures ? this.s.failuresFoot(failures) : this.s.t("noBreak"));
     const back = foot.createEl("button", { text: this.s.t("back") });
@@ -430,7 +434,7 @@ export class EvidenceImportModal extends Modal {
       meta.createDiv({ cls: "ei-title", text: result.title });
       if (result.path) meta.createDiv({ cls: "ei-path", text: this.s.saveTo(folderOf(result.path, this.s.t("root"))), attr: { title: result.path } });
       else if (result.displayUrl.startsWith("http")) meta.createDiv({ cls: "ei-path", text: result.displayUrl, attr: { title: result.displayUrl } });
-      if (result.reason) meta.createDiv({ cls: "ei-sub", text: result.reason });
+      if (result.reason) meta.createDiv({ cls: "ei-sub", text: this.s.diagnostic(result.reason) });
       if (result.warnings.length) meta.createDiv({ cls: "ei-sub", text: result.warnings.join("；") });
       row.createSpan({ cls: `ap-pill ${OUTCOME_TONES[result.outcome]}`.trim(), text: this.s.outcome(result.outcome) });
       if (result.path) {

@@ -40,7 +40,9 @@ export class MediaDownloader {
      * The bundled sample: its pictures go only to `<id>-NN.png`, a file already there is never replaced, and it is
      * embedded only when it is one the sample drew (it carries the sample's mark).
      */
-    private readonly sample = false
+    private readonly sample = false,
+    /** Paths the existing note already embeds; for the sample they count as its own pictures. */
+    private readonly embedded: ReadonlySet<string> = new Set()
   ) {}
 
   async localize(sourceId: string, images: RemoteImage[]): Promise<RemoteImage[]> {
@@ -115,8 +117,22 @@ export class MediaDownloader {
   /** undefined: nothing at the path; true: the sample's own picture; false: something else is there. */
   private async ownSamplePicture(path: string): Promise<boolean | undefined> {
     const existing = this.app.vault.getAbstractFileByPath(path);
-    if (existing instanceof TFile) return isSamplePicture(await this.app.vault.readBinary(existing));
+    if (existing instanceof TFile) return await isOwnSamplePicture(this.app, existing, this.embedded);
     return await this.app.vault.adapter.exists(path) ? false : undefined;
+  }
+}
+
+/**
+ * A file at a sample picture's path is the sample's when the note already embeds it (older versions drew it without
+ * a mark) or when it carries the sample's mark. A file that cannot be read is not reused; it never fails the note.
+ */
+async function isOwnSamplePicture(app: App, file: TFile, embedded: ReadonlySet<string>): Promise<boolean> {
+  if (file.extension !== "png" && !file.path.endsWith(".png")) return false;
+  if (embedded.has(file.path)) return true;
+  try {
+    return isSamplePicture(await app.vault.readBinary(file));
+  } catch {
+    return false;
   }
 }
 
@@ -125,7 +141,8 @@ export async function reuseExistingMedia(
   mediaFolder: string,
   sourceId: string,
   images: RemoteImage[],
-  sample = false
+  sample = false,
+  embedded: ReadonlySet<string> = new Set()
 ): Promise<{ images: RemoteImage[]; reusedAll: boolean }> {
   const reused: RemoteImage[] = [];
   // The sample's pictures are only its own marked PNGs, never another file with the same name.
@@ -136,7 +153,7 @@ export async function reuseExistingMedia(
     for (const extension of extensions) {
       const candidate = joinVaultPath(mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}.${extension}`);
       const existing = app.vault.getAbstractFileByPath(candidate);
-      if (existing instanceof TFile && (!sample || isSamplePicture(await app.vault.readBinary(existing)))) {
+      if (existing instanceof TFile && (!sample || await isOwnSamplePicture(app, existing, embedded))) {
         localPath = candidate;
         break;
       }

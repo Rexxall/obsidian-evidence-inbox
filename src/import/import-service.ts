@@ -62,6 +62,23 @@ function recoveryFor(error: unknown): string {
   return "打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。";
 }
 
+/** Vault paths a note embeds with `![[…]]`. */
+function embeddedPaths(content: string): Set<string> {
+  return new Set([...content.matchAll(/!\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]/g)].map((match) => match[1]!.trim()));
+}
+
+/** How many of the posts about to be imported are real posts (sent to AI when it is on) and how many are the sample. */
+export function aiTargets(previews: PreviewItem[], selected: Set<number>): { real: number; sample: number } {
+  let real = 0;
+  let sample = 0;
+  previews.forEach((item, index) => {
+    if (item.kind !== "success" || !selected.has(index)) return;
+    if (item.source.sample) sample += 1;
+    else real += 1;
+  });
+  return { real, sample };
+}
+
 /** The bundled made-up post, however it was reached (the sample button, a retry, a pasted link): never fetched. */
 function isSampleLink(url: string): boolean {
   return extractNoteIdFromUrl(url)?.toLowerCase() === SAMPLE_NOTE_ID;
@@ -194,13 +211,28 @@ export class EvidenceImportService {
         warnings: []
       };
     }
+    // A page with only Open Graph data (no post data) may be a sign-in, deleted or error page, whatever it says:
+    // it can start a new note, but never replaces the text of one already saved.
+    if (existing?.managed && source.extractionMethod !== "initial_state") {
+      return {
+        outcome: "skipped",
+        sourceId: source.sourceId,
+        title: source.title,
+        displayUrl: source.canonicalUrl,
+        path: existing.file.path,
+        reason: "这次只读到页面摘要，没有帖子数据（可能是登录、删除或错误页）；已存的原文没有改动，稍后再试。",
+        warnings: []
+      };
+    }
+    // The sample's pictures the note already shows stay its pictures, also ones an older version drew without a mark.
+    const embedded = source.sample && existing ? embeddedPaths(await this.app.vault.read(existing.file)) : new Set<string>();
     const preserveKnowledgeCard = Boolean(existing?.managed);
     let preserveMediaState = false;
     let mediaState: MediaState = "skipped";
     if (options.localizeImages && source.images.length > 0) {
       try {
         source.images = source.sample
-          ? await new MediaDownloader(this.app, new SampleHttpGateway(), this.settings.mediaFolder, this.signal, true)
+          ? await new MediaDownloader(this.app, new SampleHttpGateway(), this.settings.mediaFolder, this.signal, true, embedded)
             .localize(source.sourceId, source.images)
           : await new MediaDownloader(this.app, this.http, this.settings.mediaFolder, this.signal)
             .localize(source.sourceId, source.images);
@@ -211,7 +243,7 @@ export class EvidenceImportService {
       }
       mediaState = source.images.some((image) => image.downloadError) ? "partial" : "complete";
     } else if (existing?.managed && !options.localizeImages && source.images.length > 0) {
-      const reused = await reuseExistingMedia(this.app, this.settings.mediaFolder, source.sourceId, source.images, source.sample === true);
+      const reused = await reuseExistingMedia(this.app, this.settings.mediaFolder, source.sourceId, source.images, source.sample === true, embedded);
       source.images = reused.images;
       preserveMediaState = reused.reusedAll;
     } else if (source.images.length === 0) {

@@ -61,6 +61,14 @@ function frontmatterTags(value: unknown): string[] {
 /** An ISO time with its zone (`…Z`, `…+09:00`), the form 0.4.1 wrote. */
 const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
 
+/**
+ * How a file system that ignores case sees a name: macOS and Windows vaults treat `Case.md` and `case.md`, or `ſtudy`
+ * and `study`, as one file. Compatibility folding then lower case comes close to what they do.
+ */
+function nameKey(path: string): string {
+  return path.normalize("NFKC").toLowerCase();
+}
+
 /** Anything the user could have written: a non-empty text, a list, a number, a date. */
 function hasValue(value: unknown): boolean {
   if (value === undefined || value === null) return false;
@@ -120,15 +128,14 @@ export class EvidenceVaultWriter {
     const existing = await this.findBySourceId(sourceId);
     if (existing) return existing.path;
     const path = await this.availablePath(title, sourceId, reserved);
-    reserved?.add(path.toLowerCase());
+    reserved?.add(nameKey(path));
     return path;
   }
 
   private async availablePath(title: string, sourceId: string, reserved?: Set<string>): Promise<string> {
     const filename = stableNoteFilename(title, sourceId);
     const stem = filename.slice(0, -3);
-    // Compared without case: macOS and Windows vaults treat `Case.md` and `case.md` as one file.
-    const free = async (candidate: string) => !reserved?.has(candidate.toLowerCase()) && !await this.app.vault.adapter.exists(candidate);
+    const free = async (candidate: string) => !reserved?.has(nameKey(candidate)) && !await this.app.vault.adapter.exists(candidate);
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const suffix = attempt === 0 ? "" : `-${attempt + 1}`;
       const candidate = joinVaultPath(this.settings.captureFolder, `${stem}${suffix}.md`);

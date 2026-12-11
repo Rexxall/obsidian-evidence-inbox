@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Antigravity (agy) answers come back whole, and leftovers are shown.** The full answer from agy's final line is used instead of the pieces streamed before it; an answer that arrives just before the time limit is kept even if cleanup runs past it; and when agy keeps a copy of a request (no conversation id came back, or deleting it failed), a notice says so with the command to remove it, instead of only the developer console.
 - **Antigravity (agy) on this computer, safer:** only agy's own cleanup command removes the conversation a request made, so the plans and other files agy keeps are no longer deleted; pressing Cancel while that cleanup runs now cancels; and a run that stops early (an error exit, or no final answer) is reported as a failure instead of being used as a complete answer. Picking a listed model also closes the box of a model typed earlier, so typing there can no longer change it.
 - **The import window speaks your Obsidian language.** In English or Japanese Obsidian, the import window, the quick start, the ribbon tooltip and the two commands are now in English or Japanese instead of Chinese. Chinese Obsidian looks the same as before. Settings, saved notes and the import report stay in Chinese, and the README says so.
 - **The preview names the whole folder.** *Saves to* now shows the full path from the vault root (`Evidence Inbox/小红书/`), not only the last folder.

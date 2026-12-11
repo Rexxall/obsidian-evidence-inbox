@@ -1,4 +1,4 @@
-import { Platform, requestUrl } from "obsidian";
+import { Notice, Platform, requestUrl } from "obsidian";
 import {
   AiClient,
   ModelCache,
@@ -19,6 +19,7 @@ export function createAiClient(keys: KeyStore, cache: ModelCacheData | undefined
     cache: new ModelCache(cache),
     // Knowledge cards send text only, so Claude Code and Codex on this computer can write them.
     ...(Platform.isDesktopApp ? { cli: nodeCliRunner() } : {}),
-    lang: AI_LANG
+    lang: AI_LANG,
+    warn: (message) => new Notice(message, 15000)
   });
 }

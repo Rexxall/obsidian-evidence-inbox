@@ -151,7 +151,8 @@ export class EvidenceImportModal extends Modal {
     const row = holder.createDiv({ cls: `ei-slip ${usable ? "is-ready" : slip.kind === "duplicate" ? "is-muted" : "is-out"}` });
     const tag = row.createSpan({ cls: "ei-slip-no", text: usable ? String(number).padStart(2, "0") : "—" });
     tag.toggleClass("ap-sig-num", usable && this.owner.settings.serifNumbers);
-    if (slip.label) row.createSpan({ cls: "ei-slip-label", text: slip.label, attr: { title: slip.label } });
+    const label = this.s.slipLabel(slip);
+    if (label) row.createSpan({ cls: "ei-slip-label", text: label, attr: { title: label } });
     row.createSpan({
       cls: "ei-slip-note",
       text: usable ? this.s.t(slip.kind === "short" ? "shortLink" : "readable") : this.s.slipReason(slip, this.owner.settings.maxBatchSize)
@@ -232,7 +233,7 @@ export class EvidenceImportModal extends Modal {
       this.renderPreview();
     } catch (error) {
       if (!this.disposed) {
-        new Notice(controller.signal.aborted ? this.s.t("previewCancelled") : this.s.previewFailed(sanitizeDiagnostic(error)));
+        new Notice(controller.signal.aborted ? this.s.t("previewCancelled") : this.s.previewFailed(this.s.diagnostic(sanitizeDiagnostic(error))));
         this.renderInput();
       }
     } finally {
@@ -310,10 +311,12 @@ export class EvidenceImportModal extends Modal {
         this.localizeImages = value;
       }));
 
-    const aiReady = this.owner.aiReady() && !this.sampleMode;
+    // The sample is never sent to AI, also when its link was pasted or retried.
+    const hasSample = this.sampleMode || this.previews.some((item) => item.kind === "success" && item.source.sample === true);
+    const aiReady = this.owner.aiReady() && !hasSample;
     const aiSetting = new Setting(options)
       .setName(this.s.t("ai"))
-      .setDesc(this.sampleMode
+      .setDesc(hasSample
         ? this.s.t("aiSample")
         : aiReady
         ? this.s.t("aiReady")
@@ -340,8 +343,8 @@ export class EvidenceImportModal extends Modal {
       row.createDiv({ cls: "ei-thumb is-empty" });
       const meta = row.createDiv({ cls: "ei-meta" });
       meta.createDiv({ cls: "ei-title", text: this.s.t("cannotPreview") });
-      meta.createDiv({ cls: "ei-sub", text: item.reason });
-      meta.createDiv({ cls: "ei-sub", text: item.recovery });
+      meta.createDiv({ cls: "ei-sub", text: this.s.diagnostic(item.reason) });
+      meta.createDiv({ cls: "ei-sub", text: this.s.diagnostic(item.recovery) });
       meta.createDiv({ cls: "ei-path", text: item.displayUrl, attr: { title: item.displayUrl } });
       row.createSpan({ cls: "ap-pill is-bad", text: this.s.t("cannotPreview") });
       return;
@@ -399,7 +402,7 @@ export class EvidenceImportModal extends Modal {
       this.renderResults(batch);
     } catch (error) {
       if (!this.disposed) {
-        new Notice(controller.signal.aborted ? this.s.t("importCancelled") : this.s.importFailed(sanitizeDiagnostic(error)));
+        new Notice(controller.signal.aborted ? this.s.t("importCancelled") : this.s.importFailed(this.s.diagnostic(sanitizeDiagnostic(error))));
         this.renderPreview();
       }
     } finally {

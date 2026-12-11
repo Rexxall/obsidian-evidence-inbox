@@ -218,6 +218,19 @@ export interface ParseXhsPageOptions {
   capturedAt?: string;
 }
 
+const DELETED_NOTICE = /^(?:抱歉[，,]?\s*)?(?:(?:作者|用户)?已删除(?:这篇|该|此)?(?:笔记|内容|帖子)|(?:这篇|该|此|当前)?(?:笔记|内容|页面|帖子)(?:已被?(?:作者)?删除|不存在|已失效|已下架|无法(?:浏览|查看|访问)|暂时无法(?:浏览|查看)|仅作者可见)|(?:page )?not found|404)$/i;
+const CHALLENGE_NOTICE = /^(?:captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|请(?:先)?登录(?:后查看)?|登录)$/i;
+
+/** True when the whole text, without the site name and closing punctuation, is a platform notice. */
+function isNoticeText(value: string, notice: RegExp): boolean {
+  const text = value
+    .replace(/\s*[-|_–—]\s*(?:小红书|xiaohongshu|rednote)\s*$/i, "")
+    .replace(/^\s*(?:小红书|xiaohongshu|rednote)\s*[-|_–—]\s*/i, "")
+    .replace(/[\s。.!！~～]+$/u, "")
+    .trim();
+  return Boolean(text) && notice.test(text);
+}
+
 export class UnsupportedXhsPageError extends Error {
   constructor(message = "没有在公开页面中找到可导入的小红书笔记。") {
     super(message);
@@ -232,8 +245,14 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const state = extractInitialState(html);
   const selected = selectNote(state, requestedNoteId);
   // A deleted or private post comes back as an error shell: say so, instead of a generic parsing failure.
-  // A page that names its post in og:url is a real post, whatever its title says ("如何恢复已删除的照片").
-  if (!selected && !metadataNoteId && /not found|页面不存在|笔记不存在|内容不存在|已删除|无法浏览/i.test(getHtmlTitle(html))) {
+  // The shell may still name the post in og:url, so its title or summary is read as a whole notice; a post that only
+  // talks about deletion (《如何恢复已删除的照片》) is not one.
+  if (!selected && (
+    isNoticeText(getHtmlTitle(html), DELETED_NOTICE) ||
+    isNoticeText(getMetaContent(html, "og:title"), DELETED_NOTICE) ||
+    isNoticeText(getMetaContent(html, "og:description") || getMetaContent(html, "description"), DELETED_NOTICE) ||
+    !metadataNoteId && /not found|页面不存在|笔记不存在|内容不存在|已删除|无法浏览/i.test(getHtmlTitle(html))
+  )) {
     throw new UnsupportedXhsPageError("原帖已删除、设为私密，或分享链接已过期。");
   }
   const note = selected?.note ?? {};
@@ -264,8 +283,8 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   );
   const author = extractAuthor(note) || getMetaContent(html, "author") || "未知作者";
   const images = extractImages(note, html);
-  const shellTitle = getHtmlTitle(html).toLowerCase();
-  const hasChallengeShell = /captcha|verify|verification|access denied|not found|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|请登录/.test(shellTitle)
+  // The title is read as a whole notice ("安全验证 - 小红书"), so a post titled 《网页显示页面不存在时怎么办》 is not one.
+  const hasChallengeShell = isNoticeText(getHtmlTitle(html), CHALLENGE_NOTICE)
     || /(?:id|class)=["'][^"']*(?:captcha|verify|error-page)[^"']*["']/i.test(html);
   if (!selected && hasChallengeShell) {
     throw new UnsupportedXhsPageError("小红书返回了验证、登录或不可用页面。");

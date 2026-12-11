@@ -199,6 +199,28 @@ export class Strings {
     }
   }
 
+  /** The link's short name on its slip: "笔记 67abc1…5678" in Chinese, the same ID with the window's word otherwise. */
+  slipLabel(slip: ShareSlip): string {
+    if (this.lang === "zh" || !slip.label.startsWith("笔记 ")) return slip.label;
+    return `${this.lang === "ja" ? "ノート" : "Post"} ${slip.label.slice(3)}`;
+  }
+
+  /**
+   * Why a preview failed and what to do, in the window's language. The import service writes these in Chinese (the
+   * report stays Chinese); the known ones are translated here, anything else is shown as it came.
+   */
+  diagnostic(text: string): string {
+    if (this.lang === "zh") return text;
+    const ja = this.lang === "ja";
+    for (const [pattern, en, jp] of DIAGNOSTICS) {
+      const match = text.match(pattern);
+      if (!match) continue;
+      const fill = (value: string) => value.replace(/\$(\d)/g, (_, n: string) => match[Number(n)] ?? "");
+      return fill(ja ? jp : en);
+    }
+    return text;
+  }
+
   /** Progress labels come from the import service in Chinese; the two it uses are known. */
   progress(label: string): string {
     if (this.lang === "zh") return label;
@@ -207,3 +229,28 @@ export class Strings {
     return label;
   }
 }
+
+/** Preview failure reasons and next steps the import service writes in Chinese, with their English and Japanese. */
+const DIAGNOSTICS: Array<[RegExp, string, string]> = [
+  [/^公开页面请求失败（HTTP (\d+)）。$/, "The page request failed (HTTP $1).", "ページの取得に失敗しました（HTTP $1）。"],
+  [/^原帖已删除、设为私密，或分享链接已过期。$/, "The post was deleted or made private, or the share link has expired.", "元の投稿は削除されたか非公開になったか、共有リンクの期限が切れています。"],
+  [/^小红书返回了空页面。$/, "Xiaohongshu returned an empty page.", "小紅書から空のページが返されました。"],
+  [/^公开页面返回了不一致的笔记标识，已停止导入。$/, "The page named a different post than the link; import stopped.", "ページの投稿 ID がリンクと一致しないため、取り込みを止めました。"],
+  [/^页面没有提供与链接一致的公开笔记证据。$/, "The page gave no sign that it is the post in the link.", "ページからリンクの投稿だと確認できませんでした。"],
+  [/^该链接不是公开笔记，或页面结构暂不受支持。$/, "This link is not a public post, or the page layout is not supported yet.", "公開ノートのリンクではないか、まだ対応していないページ構成です。"],
+  [/^小红书返回了验证、登录或不可用页面。$/, "Xiaohongshu returned a verification, sign-in or unavailable page.", "小紅書から認証・ログイン・利用不可のページが返されました。"],
+  [/^公开元数据不足，无法确认这是一篇可归档笔记。$/, "The page says too little to confirm it is a post that can be saved.", "公開情報が少なく、保存できる投稿か確認できません。"],
+  [/^只支持小红书公开页面或 xhslink 分享链接。$/, "Only public Xiaohongshu pages and xhslink share links are supported.", "小紅書の公開ページと xhslink の共有リンクだけに対応しています。"],
+  [/^公开页面体积异常，已停止解析。$/, "The page is unusually large; reading stopped.", "ページが異常に大きいため、読み取りを止めました。"],
+  [/^网络请求超时，请稍后重试。$/, "The request timed out; try again later.", "通信がタイムアウトしました。しばらくしてからもう一度お試しください。"],
+  [/^操作已取消。$/, "Cancelled.", "キャンセルしました。"],
+  [/^示例模式不联网。$/, "The sample never goes online.", "サンプルはネットに接続しません。"],
+  [/^小红书没有放行这次匿名访问，转到了登录或验证页(?:（代码 (\d+)）)?。插件不登录，也不绕过验证。$/, "Xiaohongshu did not let the anonymous visit through and sent it to its sign-in or verification page. The plugin does not sign in or get around the check.", "小紅書が匿名のアクセスを通さず、ログインか認証のページに転送しました。プラグインはログインせず、認証を回避しません。"],
+  [/^重定向目标不在允许的小红书域名或路径中。$/, "The redirect led outside the allowed Xiaohongshu addresses.", "転送先が許可された小紅書のアドレスではありません。"],
+  [/^收藏里失效的帖子无法再取回；如果你之前存过，库里的那篇不会被改动。$/, "A post that is gone cannot be fetched again; a copy you saved earlier stays as it is.", "消えた投稿はもう取得できません。以前保存したノートはそのまま残ります。"],
+  [/^确认它是公开笔记而不是主页\/专辑，并在浏览器中检查链接仍可打开。$/, "Check that it is a public post, not a profile or board, and that the link still opens in a browser.", "プロフィールやボードではなく公開ノートであること、ブラウザでリンクが開けることを確認してください。"],
+  [/^隔一段时间再试，或先在浏览器里打开原链接确认公开可见；插件不会尝试绕过平台限制。$/, "Try again later, or open the link in a browser to check it is public; the plugin does not get around platform limits.", "時間をおいて試すか、ブラウザでリンクを開いて公開か確認してください。プラグインはプラットフォームの制限を回避しません。"],
+  [/^稍后重试；插件不会尝试绕过平台限制。$/, "Try again later; the plugin does not get around platform limits.", "時間をおいてもう一度お試しください。プラグインはプラットフォームの制限を回避しません。"],
+  [/^检查网络后重试该条链接。$/, "Check your connection and try this link again.", "接続を確認して、このリンクをもう一度お試しください。"],
+  [/^打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。$/, "Open the link to check it is public; if it still fails, keep this message for a compatibility fix.", "リンクを開いて公開か確認してください。それでも失敗する場合は、修正のためにこのメッセージを控えてください。"]
+];

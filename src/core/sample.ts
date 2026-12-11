@@ -33,6 +33,50 @@ export const SAMPLE_PAGE_HTML = `<!doctype html><html><head><title>${SAMPLE_NOTE
 <script>window.__INITIAL_STATE__=${JSON.stringify({ note: { noteDetailMap: { [SAMPLE_NOTE_ID]: { note: SAMPLE_NOTE } } } })};</script>
 </body></html>`;
 
+/** Written into each sample picture, so the plugin can tell its own picture from a file of the user's at the same path. */
+const SAMPLE_PNG_KEYWORD = "Software";
+const SAMPLE_PNG_TEXT = "Evidence Inbox sample picture";
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** Adds a tEXt chunk right after IHDR; the picture itself is unchanged. */
+function markSamplePng(buffer: ArrayBuffer): ArrayBuffer {
+  const png = new Uint8Array(buffer);
+  const ihdrEnd = 8 + 4 + 4 + 13 + 4;
+  const data = new TextEncoder().encode(`${SAMPLE_PNG_KEYWORD}\0${SAMPLE_PNG_TEXT}`);
+  const typeAndData = new Uint8Array(4 + data.length);
+  typeAndData.set(new TextEncoder().encode("tEXt"), 0);
+  typeAndData.set(data, 4);
+  const chunk = new Uint8Array(4 + typeAndData.length + 4);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length);
+  chunk.set(typeAndData, 4);
+  view.setUint32(4 + typeAndData.length, crc32(typeAndData));
+  const out = new Uint8Array(png.length + chunk.length);
+  out.set(png.subarray(0, ihdrEnd), 0);
+  out.set(chunk, ihdrEnd);
+  out.set(png.subarray(ihdrEnd), ihdrEnd + chunk.length);
+  return out.buffer;
+}
+
+/** A PNG the sample drew: it carries the sample's mark. */
+export function isSamplePicture(buffer: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) return false;
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 256));
+  return head.includes(`tEXt${SAMPLE_PNG_KEYWORD}\0${SAMPLE_PNG_TEXT}`);
+}
+
 /** A valid 1×1 PNG, used where no canvas is available (tests). */
 const FALLBACK_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
@@ -101,7 +145,7 @@ export class SampleHttpGateway implements HttpGateway {
   async getBinary(url: string): Promise<HttpBinaryResponse> {
     const index = SAMPLE_IMAGE_URLS.indexOf(url);
     if (index < 0) throw new Error("示例模式不联网。");
-    return { status: 200, headers: { "content-type": "image/png" }, arrayBuffer: await drawSamplePicture(index + 1) };
+    return { status: 200, headers: { "content-type": "image/png" }, arrayBuffer: markSamplePng(await drawSamplePicture(index + 1)) };
   }
 
   postJson(): Promise<HttpTextResponse> {

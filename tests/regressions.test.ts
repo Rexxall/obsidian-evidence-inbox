@@ -103,3 +103,71 @@ describe("0.4.1 notes keep their heading", () => {
     expect(merged.content).toContain("新正文");
   });
 });
+
+describe("0.5.0 regressions, second review, without a vault", () => {
+  it("only takes source markers outside code blocks", async () => {
+    const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    const quoted = ["```", MANAGED_START, "我手写的说明", MANAGED_END, "```"].join("\n");
+    const note = `---\na: 1\n---\n\n${quoted}\n\n${MANAGED_START}\n旧正文\n${MANAGED_END}\n`;
+    const merged = mergeManagedBlock(note, `${MANAGED_START}\n新正文\n${MANAGED_END}`);
+    expect(merged.content).toContain(quoted);
+    if (merged.replaced) {
+      expect(merged.content).toContain(`${quoted}\n\n${MANAGED_START}\n新正文\n${MANAGED_END}`);
+      expect(merged.content).not.toContain("旧正文");
+    }
+  });
+
+  it("skips a refresh when an unfenced second marker makes the region unclear", async () => {
+    const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    const note = `我写了 \`${MANAGED_START}\` 和 ${MANAGED_END}\n\n${MANAGED_START}\n旧正文\n${MANAGED_END}\n`;
+    expect(mergeManagedBlock(note, `${MANAGED_START}\n新\n${MANAGED_END}`).replaced).toBe(false);
+  });
+
+  const page = (title: string, description: string) => [
+    `<html><head><title>${title}</title>`,
+    `<meta property="og:url" content="https://www.xiaohongshu.com/explore/${ID}">`,
+    `<meta property="og:description" content="${description}">`,
+    "</head><body></body></html>"
+  ].join("");
+
+  it("refuses a deleted-post notice page even when it names the post", () => {
+    expect(() => parseXhsPage(page("该笔记已删除 - 小红书", "作者已删除这篇笔记"), { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` }))
+      .toThrow("已删除");
+    expect(() => parseXhsPage(page("小红书", "该内容已被删除"), { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` }))
+      .toThrow("已删除");
+  });
+
+  it("imports a valid post whose title talks about a missing page", () => {
+    const parsed = parseXhsPage(page("网页显示页面不存在时怎么办 - 小红书", "三个排查步骤"), { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` });
+    expect(parsed.sourceId).toBe(ID);
+  });
+});
+
+describe("window language, second review", () => {
+  it("labels links and explains preview failures in the window's language", async () => {
+    const { Strings } = await import("../src/ui/i18n");
+    const en = new Strings("en");
+    const ja = new Strings("ja");
+    const zh = new Strings("zh");
+    const slip = classifyShareInput(`https://www.xiaohongshu.com/explore/${ID}`).slips[0]!;
+    expect(zh.slipLabel(slip)).toBe("笔记 67abc1…5678");
+    expect(en.slipLabel(slip)).not.toMatch(/\p{Script=Han}/u);
+    expect(ja.slipLabel(slip)).toContain("67abc1…5678");
+    const reason = "公开页面请求失败（HTTP 403）。";
+    const recovery = "稍后重试；插件不会尝试绕过平台限制。";
+    expect(en.diagnostic(reason)).toContain("403");
+    expect(en.diagnostic(reason)).not.toMatch(/\p{Script=Han}/u);
+    expect(en.diagnostic(recovery)).not.toMatch(/\p{Script=Han}/u);
+    expect(ja.diagnostic(recovery)).not.toBe(recovery);
+    expect(zh.diagnostic(reason)).toBe(reason);
+  });
+
+  it("names the commands in English in the English README, and keeps patch fixes out of 0.5.0", () => {
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+    const english = readme.slice(0, readme.indexOf("\n## ", readme.indexOf("## Install") + 1));
+    expect(english).not.toContain("打开快速开始说明");
+    const v050 = readme.slice(readme.indexOf("**0.5.0**"), readme.indexOf("**0.4.1**"));
+    expect(v050).not.toContain("keeps their ISO dates");
+    expect(v050).not.toContain("leaves a `source_title`");
+  });
+});

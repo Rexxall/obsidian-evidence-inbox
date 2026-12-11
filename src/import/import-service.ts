@@ -124,6 +124,7 @@ export class EvidenceImportService {
     let completed = 0;
     // New notes in one batch that share a title get the names the save will give them (`-2`, `-3`).
     const reserved = new Set<string>();
+    const plannedBySource = new Map<string, string>();
     const previews = await mapWithConcurrency(urls, 1, async (inputUrl, index): Promise<PreviewItem> => {
       if (index > 0) await this.pause(EvidenceImportService.pageGapMs);
       this.assertActive();
@@ -134,11 +135,15 @@ export class EvidenceImportService {
           : await this.publicClient.fetchPublicNote(inputUrl);
         if (sample) source.sample = true;
         const existing = await this.writer.inspectSource(source.sourceId);
+        // A link repeated in this batch is skipped at save time, so it does not take a file number.
+        const plannedPath = existing?.file.path ?? plannedBySource.get(source.sourceId)
+          ?? await this.writer.plannedPath(source.title, source.sourceId, reserved);
+        plannedBySource.set(source.sourceId, plannedPath);
         return {
           kind: "success",
           inputUrl,
           source,
-          plannedPath: existing?.file.path ?? await this.writer.plannedPath(source.title, source.sourceId, reserved),
+          plannedPath,
           ...(existing ? { duplicatePath: existing.file.path, duplicateManaged: existing.managed } : {})
         };
       } catch (error) {
@@ -206,7 +211,7 @@ export class EvidenceImportService {
       }
       mediaState = source.images.some((image) => image.downloadError) ? "partial" : "complete";
     } else if (existing?.managed && !options.localizeImages && source.images.length > 0) {
-      const reused = await reuseExistingMedia(this.app, this.settings.mediaFolder, source.sourceId, source.images);
+      const reused = await reuseExistingMedia(this.app, this.settings.mediaFolder, source.sourceId, source.images, source.sample === true);
       source.images = reused.images;
       preserveMediaState = reused.reusedAll;
     } else if (source.images.length === 0) {
@@ -216,7 +221,8 @@ export class EvidenceImportService {
     let aiState: AiState = options.template === "raw" || preserveKnowledgeCard ? "not_requested" : "disabled";
     let aiError: string | undefined;
     let knowledgeCard = options.template === "raw" ? undefined : createPlaceholderCard(options.template);
-    if (!preserveKnowledgeCard && options.template !== "raw" && options.generateWithAi) {
+    // The sample is never sent to AI, however it was reached: the switch follows the post, not the button.
+    if (!preserveKnowledgeCard && options.template !== "raw" && options.generateWithAi && !source.sample) {
       if (!this.aiClient || !aiIsConfigured(this.settings, this.ai)) {
         aiState = "failed";
         aiError = "AI 尚未完成配置，已保留可手填模板。";

@@ -3,6 +3,7 @@ import type { RemoteImage } from "../types";
 import { isAllowedMediaUrl, sanitizeDiagnostic } from "../core/security";
 import { joinVaultPath, mediaExtension } from "../core/paths";
 import type { HttpGateway } from "./http";
+import { isSamplePicture } from "../core/sample";
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MEDIA_EXTENSIONS = ["avif", "gif", "jpg", "png", "webp"] as const;
@@ -35,8 +36,11 @@ export class MediaDownloader {
     private readonly http: HttpGateway,
     private readonly mediaFolder: string,
     private readonly signal?: AbortSignal,
-    /** Leave a file already at the target path as it is: the sample's pictures never replace a file in the vault. */
-    private readonly keepExisting = false
+    /**
+     * The bundled sample: its pictures go only to `<id>-NN.png`, a file already there is never replaced, and it is
+     * embedded only when it is one the sample drew (it carries the sample's mark).
+     */
+    private readonly sample = false
   ) {}
 
   async localize(sourceId: string, images: RemoteImage[]): Promise<RemoteImage[]> {
@@ -54,12 +58,9 @@ export class MediaDownloader {
         localized.push({ ...image, downloadError: "图片地址不在允许的小红书媒体域名中。" });
         continue;
       }
-      if (this.keepExisting) {
-        const kept = await this.existingPath(sourceId, index);
-        if (kept) {
-          localized.push({ remoteUrl: image.remoteUrl, localPath: kept });
-          continue;
-        }
+      if (this.sample) {
+        localized.push(await this.localizeSamplePicture(sourceId, index, image));
+        continue;
       }
       try {
         const response = await this.http.getBinary(image.remoteUrl, 25_000, "xhs-media", this.signal);
@@ -92,12 +93,30 @@ export class MediaDownloader {
     return localized;
   }
 
-  private async existingPath(sourceId: string, index: number): Promise<string | undefined> {
-    for (const extension of MEDIA_EXTENSIONS) {
-      const candidate = joinVaultPath(this.mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}.${extension}`);
-      if (await this.app.vault.adapter.exists(candidate)) return candidate;
+  private async localizeSamplePicture(sourceId: string, index: number, image: RemoteImage): Promise<RemoteImage> {
+    const path = joinVaultPath(this.mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}.png`);
+    const occupied = "示例图片的位置已有别的文件或文件夹，没有覆盖。";
+    try {
+      const kept = await this.ownSamplePicture(path);
+      if (kept !== undefined) return kept ? { remoteUrl: image.remoteUrl, localPath: path } : { ...image, downloadError: occupied };
+      const response = await this.http.getBinary(image.remoteUrl, 25_000, "xhs-media", this.signal);
+      // Checked again after drawing: a file that arrived meanwhile (a sync, another window) is left alone.
+      const arrived = await this.ownSamplePicture(path);
+      if (arrived !== undefined) return arrived ? { remoteUrl: image.remoteUrl, localPath: path } : { ...image, downloadError: occupied };
+      // Create only: Obsidian refuses to create over a file, so nothing is ever replaced.
+      await this.app.vault.createBinary(path, response.arrayBuffer);
+      return { remoteUrl: image.remoteUrl, localPath: path };
+    } catch (error) {
+      if (this.signal?.aborted) throw new Error("操作已取消。");
+      return { ...image, downloadError: sanitizeDiagnostic(error) };
     }
-    return undefined;
+  }
+
+  /** undefined: nothing at the path; true: the sample's own picture; false: something else is there. */
+  private async ownSamplePicture(path: string): Promise<boolean | undefined> {
+    const existing = this.app.vault.getAbstractFileByPath(path);
+    if (existing instanceof TFile) return isSamplePicture(await this.app.vault.readBinary(existing));
+    return await this.app.vault.adapter.exists(path) ? false : undefined;
   }
 }
 
@@ -105,16 +124,19 @@ export async function reuseExistingMedia(
   app: App,
   mediaFolder: string,
   sourceId: string,
-  images: RemoteImage[]
+  images: RemoteImage[],
+  sample = false
 ): Promise<{ images: RemoteImage[]; reusedAll: boolean }> {
   const reused: RemoteImage[] = [];
+  // The sample's pictures are only its own marked PNGs, never another file with the same name.
+  const extensions: readonly string[] = sample ? ["png"] : MEDIA_EXTENSIONS;
   for (let index = 0; index < images.length; index += 1) {
     const image = images[index]!;
     let localPath: string | undefined;
-    for (const extension of MEDIA_EXTENSIONS) {
+    for (const extension of extensions) {
       const candidate = joinVaultPath(mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}.${extension}`);
       const existing = app.vault.getAbstractFileByPath(candidate);
-      if (existing instanceof TFile) {
+      if (existing instanceof TFile && (!sample || isSamplePicture(await app.vault.readBinary(existing)))) {
         localPath = candidate;
         break;
       }

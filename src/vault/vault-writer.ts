@@ -11,6 +11,7 @@ import {
 import { joinVaultPath, safeFilename, stableNoteFilename } from "../core/paths";
 import { sanitizeDiagnostic } from "../core/security";
 import { noteClassName, withCssClass } from "../core/note-class";
+import { SAMPLE_NOTE_ID } from "../core/sample";
 
 async function ensureFolder(app: App, folderPath: string): Promise<void> {
   const parts = folderPath.split("/").filter(Boolean);
@@ -59,6 +60,14 @@ function frontmatterTags(value: unknown): string[] {
 
 /** An ISO time with its zone (`…Z`, `…+09:00`), the form 0.4.1 wrote. */
 const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/** Anything the user could have written: a non-empty text, a list, a number, a date. */
+function hasValue(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
 
 function keepTimeForm(next: Record<string, unknown>, current: Record<string, unknown>, key: string, iso: string): void {
   if (typeof current[key] === "string" && ZONED_TIME.test(current[key])) next[key] = iso;
@@ -111,14 +120,15 @@ export class EvidenceVaultWriter {
     const existing = await this.findBySourceId(sourceId);
     if (existing) return existing.path;
     const path = await this.availablePath(title, sourceId, reserved);
-    reserved?.add(path);
+    reserved?.add(path.toLowerCase());
     return path;
   }
 
   private async availablePath(title: string, sourceId: string, reserved?: Set<string>): Promise<string> {
     const filename = stableNoteFilename(title, sourceId);
     const stem = filename.slice(0, -3);
-    const free = async (candidate: string) => !reserved?.has(candidate) && !await this.app.vault.adapter.exists(candidate);
+    // Compared without case: macOS and Windows vaults treat `Case.md` and `case.md` as one file.
+    const free = async (candidate: string) => !reserved?.has(candidate.toLowerCase()) && !await this.app.vault.adapter.exists(candidate);
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const suffix = attempt === 0 ? "" : `-${attempt + 1}`;
       const candidate = joinVaultPath(this.settings.captureFolder, `${stem}${suffix}.md`);
@@ -168,13 +178,15 @@ export class EvidenceVaultWriter {
           const next = managedFrontmatter(input);
           const nextTags = frontmatterTags(next.tags);
           // A source_title already in the note stays: 0.4.1 notes never had one, so it may be the user's own.
-          if (typeof frontmatter.source_title === "string" && frontmatter.source_title.trim()) delete next.source_title;
+          if (hasValue(frontmatter.source_title)) delete next.source_title;
           // Dates keep the form the note already uses, so a refresh never drops the time or the time zone.
           keepTimeForm(next, frontmatter, "captured_at", input.source.capturedAt);
           if (input.source.publishedAt) keepTimeForm(next, frontmatter, "published_at", input.source.publishedAt);
           Object.assign(frontmatter, next, { tags: [...new Set([...currentTags, ...nextTags])] });
           withCssClass(frontmatter, this.settings.noteCssClass);
           if (!input.source.publishedAt) delete frontmatter.published_at;
+          // The sample has no post: an older sample note's made-up address goes.
+          if (input.source.sample || input.source.sourceId === SAMPLE_NOTE_ID) delete frontmatter.source_url;
           if (input.preserveKnowledgeCard) {
             if (previousTemplate === undefined) delete frontmatter.knowledge_template;
             else frontmatter.knowledge_template = previousTemplate;

@@ -260,17 +260,51 @@ export interface MergeManagedResult {
   replaced: boolean;
 }
 
+/** Spans of fenced code blocks (``` or ~~~); an unclosed fence runs to the end of the note. */
+function fencedSpans(content: string): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  let fence: { char: string; length: number; start: number } | null = null;
+  let offset = 0;
+  for (const line of content.split("\n")) {
+    const match = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (match) {
+      const run = match[1]!;
+      if (!fence) fence = { char: run[0]!, length: run.length, start: offset };
+      else if (run[0] === fence.char && run.length >= fence.length && line.trim() === run) {
+        spans.push([fence.start, offset + line.length]);
+        fence = null;
+      }
+    }
+    offset += line.length + 1;
+  }
+  if (fence) spans.push([fence.start, content.length]);
+  return spans;
+}
+
+/** Where `marker` appears outside fenced code blocks. */
+function markerPositions(content: string, marker: string, fenced: Array<[number, number]>): number[] {
+  const positions: number[] = [];
+  for (let at = content.indexOf(marker); at >= 0; at = content.indexOf(marker, at + 1)) {
+    if (!fenced.some(([from, to]) => at >= from && at < to)) positions.push(at);
+  }
+  return positions;
+}
+
 /**
- * The source region can be replaced only when it is one clean pair of markers with no other region inside it.
- * A note whose end marker was moved below the knowledge card or "My notes" would otherwise lose them on refresh.
+ * The source region can be replaced only when, outside code blocks, there is exactly one start and one end marker,
+ * in order, with no other region inside. Markers quoted in a code block are the user's text and are never written to;
+ * anything less clear is skipped and reported as a conflict, as in 0.5.0.
  */
 export function managedRegion(content: string): { start: number; end: number } | null {
-  const start = content.indexOf(MANAGED_START);
-  const end = content.indexOf(MANAGED_END);
-  if (start < 0 || end < start) return null;
-  // Only the first pair is the source region; a marker quoted further down (in a code block in "My notes") is the user's text.
+  const fenced = fencedSpans(content);
+  const starts = markerPositions(content, MANAGED_START, fenced);
+  const ends = markerPositions(content, MANAGED_END, fenced);
+  if (starts.length !== 1 || ends.length !== 1) return null;
+  const start = starts[0]!;
+  const end = ends[0]!;
+  if (end < start) return null;
   const inside = content.slice(start + MANAGED_START.length, end);
-  if ([MANAGED_START, KNOWLEDGE_START, KNOWLEDGE_END, USER_START, USER_END].some((marker) => inside.includes(marker))) return null;
+  if ([KNOWLEDGE_START, KNOWLEDGE_END, USER_START, USER_END].some((marker) => inside.includes(marker))) return null;
   return { start, end };
 }
 

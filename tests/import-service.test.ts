@@ -8,7 +8,8 @@ import type { HttpGateway, HttpBinaryResponse, HttpTextResponse } from "../src/n
 import type { KnowledgeAi } from "../src/network/ai-client";
 import { parseXhsPage } from "../src/core/xhs-parser";
 import { MANAGED_END, MANAGED_START, USER_END, USER_START } from "../src/core/markdown";
-import { SAMPLE_IMAGE_URLS, SAMPLE_PAGE_HTML, SAMPLE_URL, SampleHttpGateway } from "../src/core/sample";
+import { SAMPLE_IMAGE_URLS, SAMPLE_NOTE_ID, SAMPLE_PAGE_HTML, SAMPLE_URL, SampleHttpGateway } from "../src/core/sample";
+import { MediaDownloader } from "../src/network/media-downloader";
 import { AiError, resolveProvider, type CompleteOptions } from "../src/vendor/rex-ai-kit/index";
 
 /** Stands in for the shared AI client: a key is present, replies come from `reply`. */
@@ -76,12 +77,15 @@ function fakeApp(cacheEnabled = true, blockedFolder = ""): {
       return file;
     },
     createBinary: async (path: string, content: ArrayBuffer) => {
+      // Like Obsidian: creating never replaces a file that is already there.
+      if (binaryFiles.has(path) || textFiles.has(path) || folders.has(path)) throw new Error("File already exists.");
       binaryFiles.set(path, content);
       const file = Object.assign(new TFile(), { path, extension: path.split(".").pop() ?? "" });
       fileObjects.set(path, file);
       return file;
     },
     modifyBinary: async (file: FakeFile, content: ArrayBuffer) => { binaryFiles.set(file.path, content); },
+    readBinary: async (file: FakeFile) => binaryFiles.get(file.path) ?? new ArrayBuffer(0),
     getAbstractFileByPath: (path: string) => fileObjects.get(path) ?? null,
     read: async (file: FakeFile) => textFiles.get(file.path) ?? "",
     modify: async (file: FakeFile, content: string) => { textFiles.set(file.path, content); },
@@ -733,7 +737,8 @@ describe("0.5.0 regressions", () => {
     const annotated = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9, 9]).buffer;
     binaryFiles.set(samplePicture, annotated);
     const second = await run();
-    expect(second.results[0]?.outcome).toBe("updated");
+    // Without the sample's mark it is no longer known to be the sample's picture: left alone, not embedded.
+    expect(second.results[0]?.outcome).toBe("partial");
     expect(binaryFiles.get(samplePicture)).toBe(annotated);
   });
 
@@ -884,5 +889,168 @@ describe("0.5.0 regressions", () => {
     );
     expect(ai.calls[0]?.timeoutMs).toBeGreaterThanOrEqual(5 * 60 * 1000);
     expect(ai.calls[0]?.cleanupConversation).toBe(true);
+  });
+});
+
+/** Answers with a fixed page for every request. */
+class FixedPageHttp extends FakeHttp {
+  constructor(private readonly html: string) { super(); }
+  override async getText(): Promise<HttpTextResponse> {
+    return { status: 200, headers: { "content-type": "text/html" }, text: this.html };
+  }
+}
+
+describe("0.5.0 regressions, second review", () => {
+  const samplePicture = "Evidence Inbox/Assets/000000000000000000000001-01.png";
+  const runSample = async (app: App, options: { localizeImages?: boolean } = {}) => {
+    const settings = normalizeSettings({});
+    const previews = await EvidenceImportService.forSample(app, settings).preview([SAMPLE_URL]);
+    return EvidenceImportService.forSample(app, settings)
+      .importPreviews(previews, { template: "raw", localizeImages: options.localizeImages ?? true, generateWithAi: false });
+  };
+
+  it("never replaces a file that appears at the sample path while the picture is drawn", async () => {
+    const { app, binaryFiles } = fakeApp();
+    const theirs = new Uint8Array([1, 2, 3]).buffer;
+    const racing: HttpGateway = {
+      getText: () => Promise.reject(new Error("unused")),
+      postJson: () => Promise.reject(new Error("unused")),
+      getBinary: async (url: string) => {
+        if (url === SAMPLE_IMAGE_URLS[0]) await app.vault.createBinary(samplePicture, theirs);
+        return new SampleHttpGateway().getBinary(url);
+      }
+    };
+    await new MediaDownloader(app, racing, "Evidence Inbox/Assets", undefined, true)
+      .localize(SAMPLE_NOTE_ID, SAMPLE_IMAGE_URLS.map((remoteUrl) => ({ remoteUrl })));
+    expect(binaryFiles.get(samplePicture)).toBe(theirs);
+  });
+
+  it("does not take an unrelated JPG for the sample's picture", async () => {
+    const { app, textFiles } = fakeApp();
+    await app.vault.createFolder("Evidence Inbox");
+    await app.vault.createFolder("Evidence Inbox/Assets");
+    await app.vault.createBinary("Evidence Inbox/Assets/000000000000000000000001-01.jpg", new Uint8Array([0xff, 0xd8, 0xff, 0]).buffer);
+    const batch = await runSample(app);
+    const content = textFiles.get(batch.results[0]!.path!)!;
+    expect(content).not.toContain("-01.jpg");
+    expect(content).toContain("![[Evidence Inbox/Assets/000000000000000000000001-01.png]]");
+  });
+
+  it("does not embed an unrelated PNG already at the sample path, and leaves it alone", async () => {
+    const { app, textFiles, binaryFiles } = fakeApp();
+    await app.vault.createFolder("Evidence Inbox");
+    await app.vault.createFolder("Evidence Inbox/Assets");
+    const mine = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]).buffer;
+    await app.vault.createBinary(samplePicture, mine);
+    const batch = await runSample(app);
+    expect(binaryFiles.get(samplePicture)).toBe(mine);
+    expect(textFiles.get(batch.results[0]!.path!)).not.toContain(`![[${samplePicture}]]`);
+  });
+
+  it("embeds the sample's own picture again on a second try", async () => {
+    const { app, textFiles } = fakeApp();
+    await runSample(app);
+    const second = await runSample(app);
+    expect(textFiles.get(second.results[0]!.path!)).toContain(`![[${samplePicture}]]`);
+  });
+
+  it("does not report a folder at the sample path as a saved picture", async () => {
+    const { app, textFiles } = fakeApp();
+    await app.vault.createFolder("Evidence Inbox");
+    await app.vault.createFolder("Evidence Inbox/Assets");
+    await app.vault.createFolder(samplePicture);
+    const batch = await runSample(app);
+    expect(batch.results[0]?.outcome).toBe("partial");
+    expect(textFiles.get(batch.results[0]!.path!)).not.toContain(`![[${samplePicture}]]`);
+  });
+
+  it("does not take an unrelated JPG for the sample's picture when refreshing with local images off", async () => {
+    const { app, textFiles } = fakeApp();
+    const first = await runSample(app);
+    await app.vault.createBinary("Evidence Inbox/Assets/000000000000000000000001-02.jpg", new Uint8Array([0xff, 0xd8, 0xff, 0]).buffer);
+    const second = await runSample(app, { localizeImages: false });
+    const content = textFiles.get(second.results[0]!.path!)!;
+    expect(second.results[0]!.path).toBe(first.results[0]!.path);
+    expect(content).toContain(`![[${samplePicture}]]`);
+    expect(content).not.toContain("-02.jpg");
+  });
+
+  it("drops the made-up source_url when an older sample note is refreshed", async () => {
+    const { app, frontmatter } = fakeApp();
+    const path = "Evidence Inbox/小红书/示例.md";
+    await app.vault.create(path, ["---", `source_url: "${SAMPLE_URL}"`, `evidence_source_id: "${SAMPLE_NOTE_ID}"`, "---", "", MANAGED_START, "旧", MANAGED_END, ""].join("\n"));
+    await runSample(app);
+    expect(frontmatter.get(path)).not.toHaveProperty("source_url");
+  });
+
+  it("never sends a pasted sample link to AI", async () => {
+    const { app } = fakeApp();
+    const ai = fakeAi(() => JSON.stringify({ insight: "x", claims: [], nextAction: "y" }));
+    const service = new EvidenceImportService(app, normalizeSettings({ aiEnabled: true, userContext: "我的目标" }), new FakeHttp(), ai);
+    const previews = await service.preview([SAMPLE_URL]);
+    await service.importPreviews(previews, { template: "research", localizeImages: true, generateWithAi: true });
+    expect(ai.calls).toHaveLength(0);
+  });
+
+  it("keeps a source_title that is a list", async () => {
+    const { app, frontmatter } = fakeApp();
+    const id = "67abc1230000000012345671";
+    const path = `Evidence Inbox/小红书/旧--${id}.md`;
+    await app.vault.create(path, ["---", `evidence_source_id: "${id}"`, 'source_title: ["译名一", "译名二"]', "---", "", MANAGED_START, "旧", MANAGED_END, ""].join("\n"));
+    await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null)
+      .importPreviews([preview(source(id))], { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(frontmatter.get(path)?.source_title).toEqual(["译名一", "译名二"]);
+  });
+
+  it("never replaces a saved post with a deleted-post notice page", async () => {
+    const { app, textFiles } = fakeApp();
+    const id = "67abc1230000000012345672";
+    const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null)
+      .importPreviews([preview(source(id))], { template: "raw", localizeImages: false, generateWithAi: false });
+    const path = first.results[0]!.path!;
+    const before = textFiles.get(path);
+    const notice = [
+      "<html><head><title>该笔记已删除 - 小红书</title>",
+      `<meta property="og:url" content="https://www.xiaohongshu.com/explore/${id}">`,
+      '<meta property="og:description" content="作者已删除这篇笔记">',
+      "</head><body></body></html>"
+    ].join("");
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FixedPageHttp(notice), null);
+    const previews = await service.preview([`https://www.xiaohongshu.com/explore/${id}`]);
+    expect(previews[0]?.kind).toBe("failure");
+    await service.importPreviews(previews, { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(textFiles.get(path)).toBe(before);
+  });
+
+  it("keeps preview names apart when two titles differ only in case", async () => {
+    const { app } = fakeApp();
+    class CaseHttp extends FakeHttp {
+      override async getText(url = ""): Promise<HttpTextResponse> {
+        const id = url.match(/[0-9a-f]{24}/)![0];
+        const title = id.endsWith("31") ? "Case" : "case";
+        return { status: 200, headers: {}, text: `<script>window.__INITIAL_STATE__={"note":{"noteDetailMap":{"${id}":{"note":{"id":"${id}","title":"${title}","desc":"正文","user":{"nickname":"作者"}}}}}};</script>` };
+      }
+    }
+    const previews = await new EvidenceImportService(app, normalizeSettings({}), new CaseHttp(), null).preview([
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000031",
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000032"
+    ]);
+    const planned = previews.map((item) => item.kind === "success" ? item.plannedPath.toLowerCase() : "");
+    expect(planned[0]).not.toBe(planned[1]);
+  });
+
+  it("does not let a repeated link in one batch take a file number", async () => {
+    const { app } = fakeApp();
+    const service = new EvidenceImportService(app, normalizeSettings({}), new TitledPageHttp("周记"), null);
+    const previews = await service.preview([
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000041",
+      "https://www.xiaohongshu.com/discovery/item/67abc1230000000000000041",
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000042"
+    ]);
+    const batch = await service.importPreviews(previews, { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(batch.results.map((result) => result.path).filter(Boolean)).toEqual(
+      expect.arrayContaining(["Evidence Inbox/小红书/周记.md", "Evidence Inbox/小红书/周记-2.md"])
+    );
+    expect(previews[2]?.kind === "success" && previews[2].plannedPath).toBe("Evidence Inbox/小红书/周记-2.md");
   });
 });

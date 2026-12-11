@@ -323,3 +323,49 @@ describe("0.5.0 regressions, fourth review, without a vault", () => {
     ]) expect(en.diagnostic(text), text).not.toMatch(han);
   });
 });
+
+describe("0.5.0 regressions, fifth review", () => {
+  const statePage = (note: Record<string, unknown>, title = "") => [
+    `<html><head><title>${title}</title></head><body>`,
+    `<script>window.__INITIAL_STATE__=${JSON.stringify({ note: { noteDetailMap: { [ID]: { note: { id: ID, ...note } } } } })};</script>`,
+    "</body></html>"
+  ].join("");
+  const images = [1, 2, 3].map((n) => ({ urlDefault: `https://sns-webpic-qc.xhscdn.com/p${n}.jpg` }));
+  const parse = (html: string) => parseXhsPage(html, { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` });
+
+  it("keeps every picture, the author and the time of a post with pictures and no words", () => {
+    const parsed = parse(statePage({ title: "", desc: "", imageList: images, user: { nickname: "摄影的人" }, time: 1764979200000, type: "normal" }));
+    expect(parsed.extractionMethod).toBe("initial_state");
+    expect(parsed.images).toHaveLength(3);
+    expect(parsed.author).toBe("摄影的人");
+    expect(parsed.publishedAt).toBeTruthy();
+  });
+
+  it("keeps a video post with no words", () => {
+    const parsed = parse(statePage({ title: "", desc: "", type: "video", video: { consumer: { originVideoKey: "pre_post/abc" } }, user: { nickname: "拍视频的人" } }));
+    expect(parsed.extractionMethod).toBe("initial_state");
+    expect(parsed.sourceKind).toBe("video");
+  });
+
+  it("imports a picture post titled 404 or 登录", () => {
+    for (const title of ["404", "登录", "Verify"]) {
+      const parsed = parse(statePage({ title, desc: "", imageList: images, user: { nickname: "乐迷" } }, `${title} - 小红书`));
+      expect(parsed.extractionMethod).toBe("initial_state");
+      expect(parsed.images).toHaveLength(3);
+    }
+  });
+
+  it("joins result warnings without doubled stops", async () => {
+    const { Strings } = await import("../src/ui/i18n");
+    const warnings = ["未提取到正文，请打开原链接核对。", "未提取到公开图片。"];
+    expect(new Strings("ja").joinWarnings(warnings)).not.toContain("。。");
+    expect(new Strings("en").joinWarnings(warnings)).not.toContain(".;");
+  });
+
+  it("names quoted markers in the preview conflict note and counts skipped summaries apart", async () => {
+    const { Strings } = await import("../src/ui/i18n");
+    expect(new Strings("zh").t("conflictNote")).toContain("另有引用的标记");
+    expect(new Strings("en").t("conflictNote")).toContain("quoted");
+    expect(new Strings("en").summary(1, 0, 0, 2).join("")).toContain("2 will skip");
+  });
+});

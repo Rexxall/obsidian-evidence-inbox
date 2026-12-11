@@ -276,8 +276,9 @@ export class EvidenceImportModal extends Modal {
       item.kind === "success" && !item.batchDuplicate && !item.summaryOnly && !(item.duplicatePath && item.duplicateManaged === false)
     ).length;
     const failures = this.previews.length - successes;
+    const summaryOnly = this.previews.filter((item) => item.kind === "success" && item.summaryOnly && !item.batchDuplicate).length;
     const summary = contentEl.createDiv({ cls: "ei-summary" });
-    for (const part of this.s.summary(selectable, successes - selectable, failures)) {
+    for (const part of this.s.summary(selectable, successes - selectable - summaryOnly, failures, summaryOnly)) {
       if (typeof part === "number") summary.createEl("strong", { text: String(part) });
       else if (part) summary.appendText(part);
     }
@@ -439,7 +440,7 @@ export class EvidenceImportModal extends Modal {
       if (result.path) meta.createDiv({ cls: "ei-path", text: this.s.saveTo(folderOf(result.path, this.s.t("root"))), attr: { title: result.path } });
       else if (result.displayUrl.startsWith("http")) meta.createDiv({ cls: "ei-path", text: result.displayUrl, attr: { title: result.displayUrl } });
       if (result.reason) meta.createDiv({ cls: "ei-sub", text: this.s.diagnostic(result.reason) });
-      if (result.warnings.length) meta.createDiv({ cls: "ei-sub", text: result.warnings.map((warning) => this.s.diagnostic(warning)).join(this.s.lang === "zh" ? "；" : this.s.lang === "ja" ? "。" : "; ") });
+      if (result.warnings.length) meta.createDiv({ cls: "ei-sub", text: this.s.joinWarnings(result.warnings) });
       row.createSpan({ cls: `ap-pill ${OUTCOME_TONES[result.outcome]}`.trim(), text: this.s.outcome(result.outcome) });
       if (result.path) {
         const open = row.createEl("button", { text: this.s.t("openNote") });

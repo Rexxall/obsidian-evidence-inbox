@@ -145,14 +145,29 @@ function selectNote(state: JsonRecord | null, requestedNoteId: string | null): {
 }
 
 /**
- * Post data only when the title or the text is real words: not blank, and not a deleted, sign-in or check notice.
- * IDs, a type, empty users or image lists are what error shells carry too, so on their own they are not a post.
+ * Post data: an allowed picture, a video, or real words. Words count when they are not blank and, for a post with no
+ * picture or video, not a whole deleted, sign-in or check notice. IDs, a type, empty users, image records without an
+ * allowed address: error shells carry those too, so on their own they are not a post.
  */
 function hasNoteContent(note: JsonRecord): boolean {
+  const hasPicture = asArray(note.imageList ?? note.images).some((item) => {
+    const record = asRecord(item);
+    return Boolean(record ? imageUrlFromRecord(record) : isAllowedMediaUrl(asString(item)) && asString(item));
+  });
+  if (hasPicture || hasVideo(note.video)) return true;
   return [note.title, note.displayTitle, note.desc, note.content].some((value) => {
     const text = typeof value === "string" ? value.trim() : "";
     return Boolean(text) && !isNoticeText(text, DELETED_NOTICE) && !isNoticeText(text, CHALLENGE_NOTICE);
   });
+}
+
+/** A video record with at least one non-empty value somewhere inside (a key, a stream address). */
+function hasVideo(value: unknown, depth = 0): boolean {
+  if (depth > 6) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.some((item) => hasVideo(item, depth + 1));
+  const record = asRecord(value);
+  return record ? Object.values(record).some((item) => hasVideo(item, depth + 1)) : false;
 }
 
 function extractAuthor(note: JsonRecord): string {

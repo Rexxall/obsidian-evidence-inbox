@@ -61,7 +61,7 @@ const W = {
   noBody: { zh: "未提取到正文", ja: "本文を取り出せませんでした", en: "No text found" },
   root: { zh: "库根目录", ja: "保管庫のルート", en: "the vault root" },
   updateNote: { zh: "只刷新来源区；现有知识卡、“我的笔记”和其他用户内容保持原样。知识卡与 AI 选项只对新笔记生效。", ja: "出典の欄だけを更新します。既存のナレッジカード、「我的笔记」、ほかの書き込みはそのままです。カードと AI の設定は新しいノートだけに効きます。", en: "Only the source block is refreshed; the existing knowledge card, “我的笔记” (my notes) and anything else you wrote stay as they are. The card and AI options apply to new notes only." },
-  conflictNote: { zh: "该同源笔记的来源区标记缺失或位置不对，本次不会下载图片、调用 AI 或修改文件。", ja: "同じ投稿のノートで出典欄の印が見つからないか位置が違うため、今回は画像の保存、AI、ファイルの変更をしません。", en: "A note from the same post has its source markers missing or moved, so this run downloads no pictures, calls no AI and changes no file." },
+  conflictNote: { zh: "该同源笔记的来源区标记缺失、位置不对，或笔记里另有引用的标记，本次不会下载图片、调用 AI 或修改文件。", ja: "同じ投稿のノートで出典欄の印が見つからないか、位置が違うか、ノートの別の場所に引用されているため、今回は画像の保存、AI、ファイルの変更をしません。", en: "A note from the same post has its source markers missing, moved, or quoted elsewhere in the note, so this run downloads no pictures, calls no AI and changes no file." },
   pillBatchDup: { zh: "批内重复，已排除", ja: "この中で重複、除外", en: "Repeated here, left out" },
   pillUpdate: { zh: "将安全更新", ja: "安全に更新", en: "Safe update" },
   pillSkip: { zh: "将跳过", ja: "スキップ", en: "Will skip" },
@@ -163,10 +163,19 @@ export class Strings {
   }
 
   /** "可选 2 条 · 已排除重复/冲突 0 条 · 无法预览 1 条" as parts, so the numbers can be set in bold. */
-  summary(selectable: number, excluded: number, failures: number): Array<string | number> {
-    if (this.lang === "zh") return ["可选 ", selectable, " 条 · 已排除重复/冲突 ", excluded, " 条 · 无法预览 ", failures, " 条"];
-    if (this.lang === "ja") return ["選べる ", selectable, " 件 · 重複・衝突で除外 ", excluded, " 件 · プレビュー不可 ", failures, " 件"];
-    return ["", selectable, " to choose · ", excluded, " left out as duplicates · ", failures, " could not be previewed"];
+  summary(selectable: number, excluded: number, failures: number, skipped = 0): Array<string | number> {
+    const skip = (parts: Array<string | number>) => skipped ? parts : [];
+    if (this.lang === "zh") return ["可选 ", selectable, " 条 · 已排除重复/冲突 ", excluded, " 条 · ", ...skip(["只有摘要将跳过 ", skipped, " 条 · "]), "无法预览 ", failures, " 条"];
+    if (this.lang === "ja") return ["選べる ", selectable, " 件 · 重複・衝突で除外 ", excluded, " 件 · ", ...skip(["概要だけでスキップ ", skipped, " 件 · "]), "プレビュー不可 ", failures, " 件"];
+    return ["", selectable, " to choose · ", excluded, " left out as duplicates or clashes · ", ...skip(["", skipped, " will skip (summary only) · "]), failures, " could not be previewed"];
+  }
+
+  /** Warnings in the results, joined once in the window's language; each keeps its own closing stop. */
+  joinWarnings(warnings: string[]): string {
+    const lines = warnings.map((warning) => this.diagnostic(warning).trim()).filter(Boolean);
+    if (this.lang === "zh") return lines.join("；");
+    if (this.lang === "ja") return lines.map((line) => /[。！？]$/.test(line) ? line : `${line}。`).join("");
+    return lines.map((line) => /[.!?]$/.test(line) ? line : `${line}.`).join(" ");
   }
 
   failuresFoot(n: number): string {

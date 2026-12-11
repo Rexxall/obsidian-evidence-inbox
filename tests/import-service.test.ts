@@ -839,7 +839,7 @@ describe("0.5.0 regressions", () => {
     expect(planned).toBe(batch.results[0]?.path);
   });
 
-  it("refreshes a note whose own notes quote the source marker in a code block", async () => {
+  it("skips, and keeps the note, when its own notes quote the source markers in a code block", async () => {
     const { app, textFiles } = fakeApp();
     const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null);
     const first = await service.importPreviews([preview(source())], { template: "raw", localizeImages: false, generateWithAi: false });
@@ -849,8 +849,9 @@ describe("0.5.0 regressions", () => {
     updated.body = "刷新后的正文";
     const second = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null)
       .importPreviews([preview(updated)], { template: "raw", localizeImages: false, generateWithAi: false });
-    expect(second.results[0]?.outcome).toBe("updated");
-    expect(textFiles.get(path)).toContain("刷新后的正文");
+    // As in 0.5.0: a second pair anywhere in the note skips the refresh and leaves the note as it is.
+    expect(second.results[0]?.outcome).toBe("skipped");
+    expect(textFiles.get(path)).not.toContain("刷新后的正文");
     expect(textFiles.get(path)).toContain(`\`\`\`\n${MANAGED_START}\n${MANAGED_END}\n\`\`\``);
   });
 
@@ -1146,5 +1147,63 @@ describe("0.5.0 regressions, third review", () => {
     ]);
     const planned = previews.map((item) => item.kind === "success" ? item.plannedPath.normalize("NFKC").toLowerCase() : "");
     expect(planned[0]).not.toBe(planned[1]);
+  });
+});
+
+describe("0.5.0 regressions, fourth review", () => {
+  it("never replaces a saved post with a page whose post data is only a skeleton", async () => {
+    const { app, textFiles } = fakeApp();
+    const id = "67abc1230000000012345675";
+    const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null)
+      .importPreviews([preview(source(id))], { template: "raw", localizeImages: false, generateWithAi: false });
+    const path = first.results[0]!.path!;
+    const before = textFiles.get(path);
+    const html = [
+      "<html><head><title>请登录后继续浏览 - 小红书</title>",
+      `<meta property="og:url" content="https://www.xiaohongshu.com/explore/${id}">`,
+      '<meta property="og:description" content="登录后即可查看完整笔记">',
+      `</head><body><div class="captcha"></div><script>window.__INITIAL_STATE__={"note":{"noteDetailMap":{"${id}":{"note":{"noteId":"${id}","title":"","desc":"","imageList":[],"user":{"userId":"","nickname":""}}}}}};</script></body></html>`
+    ].join("");
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FixedPageHttp(html), null);
+    await service.importPreviews(await service.preview([`https://www.xiaohongshu.com/explore/${id}`]), { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(textFiles.get(path)).toBe(before);
+  });
+
+  it("marks a summary-only page for a saved note in the preview, before anything is imported", async () => {
+    const { app } = fakeApp();
+    const id = "67abc1230000000012345676";
+    await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null)
+      .importPreviews([preview(source(id))], { template: "raw", localizeImages: false, generateWithAi: false });
+    const html = [
+      "<html><head><title>周末去镰仓 - 小红书</title>",
+      `<meta property="og:url" content="https://www.xiaohongshu.com/explore/${id}">`,
+      '<meta property="og:description" content="海边走了一圈">',
+      "</head><body></body></html>"
+    ].join("");
+    const previews = await new EvidenceImportService(app, normalizeSettings({}), new FixedPageHttp(html), null)
+      .preview([`https://www.xiaohongshu.com/explore/${id}`]);
+    const item = previews[0]!;
+    if (item.kind !== "success") throw new Error("preview failed");
+    expect(item.summaryOnly).toBe(true);
+  });
+
+  it("does not take a PNG mentioned under my notes for the sample's picture", async () => {
+    const { app, textFiles, binaryFiles } = fakeApp();
+    const picture = "Evidence Inbox/Assets/000000000000000000000001-01.png";
+    await app.vault.createFolder("Evidence Inbox");
+    await app.vault.createFolder("Evidence Inbox/Assets");
+    await app.vault.createBinary(picture, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 7]).buffer);
+    const settings = normalizeSettings({});
+    const run = async (localizeImages: boolean) => EvidenceImportService.forSample(app, settings)
+      .importPreviews(await EvidenceImportService.forSample(app, settings).preview([SAMPLE_URL]), { template: "raw", localizeImages, generateWithAi: false });
+    const first = await run(true);
+    const path = first.results[0]!.path!;
+    textFiles.set(path, textFiles.get(path)!.replace("## 我的笔记\n", `## 我的笔记\n\n![[${picture}]]\n`));
+    for (const localizeImages of [true, false]) {
+      await run(localizeImages);
+      const region = textFiles.get(path)!.split(USER_START)[0]!;
+      expect(region).not.toContain(`![[${picture}]]`);
+    }
+    expect(binaryFiles.get(picture)!.byteLength).toBe(5);
   });
 });

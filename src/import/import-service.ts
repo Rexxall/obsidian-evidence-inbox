@@ -21,6 +21,10 @@ import { XhsPublicClient } from "../network/xhs-client";
 import { EvidenceVaultWriter } from "../vault/vault-writer";
 import { SAMPLE_NOTE_ID, SAMPLE_URL, SampleHttpGateway } from "../core/sample";
 import { extractNoteIdFromUrl } from "../core/urls";
+import { managedRegion } from "../core/markdown";
+
+/** The title a result gets for a link that could not be previewed. */
+export const UNREADABLE_TITLE = "无法预览的链接";
 
 export interface BatchImportResult {
   results: ImportResult[];
@@ -62,9 +66,12 @@ function recoveryFor(error: unknown): string {
   return "打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。";
 }
 
-/** Vault paths a note embeds with `![[…]]`. */
+/** Vault paths the note's source region embeds with `![[…]]`; what the user embeds elsewhere does not count. */
 function embeddedPaths(content: string): Set<string> {
-  return new Set([...content.matchAll(/!\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]/g)].map((match) => match[1]!.trim()));
+  const region = managedRegion(content);
+  if (!region) return new Set();
+  const source = content.slice(region.start, region.end);
+  return new Set([...source.matchAll(/!\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]/g)].map((match) => match[1]!.trim()));
 }
 
 /** How many of the posts about to be imported are real posts (sent to AI when it is on) and how many are the sample. */
@@ -161,7 +168,8 @@ export class EvidenceImportService {
           inputUrl,
           source,
           plannedPath,
-          ...(existing ? { duplicatePath: existing.file.path, duplicateManaged: existing.managed } : {})
+          ...(existing ? { duplicatePath: existing.file.path, duplicateManaged: existing.managed } : {}),
+          ...(existing?.managed && source.extractionMethod !== "initial_state" ? { summaryOnly: true } : {})
         };
       } catch (error) {
         this.assertActive();
@@ -207,7 +215,7 @@ export class EvidenceImportService {
         title: source.title,
         displayUrl: source.canonicalUrl,
         path: existing.file.path,
-        reason: "已有同源笔记，但来源区标记缺失或位置不对；未发起图片或 AI 请求，也未修改文件。",
+        reason: "已有同源笔记，但来源区标记缺失、位置不对，或笔记里另有引用的标记；未发起图片或 AI 请求，也未修改文件。",
         warnings: []
       };
     }
@@ -314,7 +322,7 @@ export class EvidenceImportService {
       if (preview.kind === "failure") {
         results.push({
           outcome: "failed",
-          title: "无法预览的链接",
+          title: UNREADABLE_TITLE,
           displayUrl: preview.displayUrl,
           reason: `${preview.reason} ${preview.recovery}`,
           warnings: []

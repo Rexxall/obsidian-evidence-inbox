@@ -4,7 +4,7 @@ import type { ImportOptions, ImportResult, KnowledgeTemplateId, PreviewItem } fr
 import { KNOWLEDGE_TEMPLATES } from "../core/knowledge-templates";
 import { classifyShareInput, extractShareUrls, type ShareSlip } from "../core/urls";
 import { sanitizeDiagnostic } from "../core/security";
-import { EvidenceImportService, aiTargets, type BatchImportResult } from "../import/import-service";
+import { EvidenceImportService, UNREADABLE_TITLE, aiTargets, type BatchImportResult } from "../import/import-service";
 import { createObsidianPicker } from "./obsidian-picker";
 import { folderOf } from "../core/paths";
 import { SAMPLE_URL } from "../core/sample";
@@ -226,7 +226,7 @@ export class EvidenceImportModal extends Modal {
       });
       this.selected.clear();
       this.previews.forEach((item, index) => {
-        if (item.kind === "success" && !item.batchDuplicate && !(item.duplicatePath && item.duplicateManaged === false)) {
+        if (item.kind === "success" && !item.batchDuplicate && !item.summaryOnly && !(item.duplicatePath && item.duplicateManaged === false)) {
           this.selected.add(index);
         }
       });
@@ -273,7 +273,7 @@ export class EvidenceImportModal extends Modal {
     this.renderSteps(2);
     const successes = this.previews.filter((item) => item.kind === "success").length;
     const selectable = this.previews.filter((item) =>
-      item.kind === "success" && !item.batchDuplicate && !(item.duplicatePath && item.duplicateManaged === false)
+      item.kind === "success" && !item.batchDuplicate && !item.summaryOnly && !(item.duplicatePath && item.duplicateManaged === false)
     ).length;
     const failures = this.previews.length - successes;
     const summary = contentEl.createDiv({ cls: "ei-summary" });
@@ -317,7 +317,7 @@ export class EvidenceImportModal extends Modal {
     const aiReady = this.owner.aiReady() && targets.real > 0;
     const aiDesc = targets.real === 0 && targets.sample > 0
       ? this.s.t("aiSample")
-      : aiReady
+      : this.owner.aiReady()
       ? [this.s.t("aiReady"), targets.sample ? this.s.t("aiSample") : ""].filter(Boolean).join(" ")
       : this.s.t("aiOff");
     const aiLocked = this.template === "raw" || !aiReady;
@@ -353,7 +353,7 @@ export class EvidenceImportModal extends Modal {
       row.createSpan({ cls: "ap-pill is-bad", text: this.s.t("cannotPreview") });
       return;
     }
-    const blocked = Boolean(item.batchDuplicate || item.duplicatePath && item.duplicateManaged === false);
+    const blocked = Boolean(item.batchDuplicate || item.summaryOnly || item.duplicatePath && item.duplicateManaged === false);
     const checkbox = row.createEl("input", { cls: "ei-check", attr: { type: "checkbox", "aria-label": this.s.select(item.source.title) } });
     checkbox.checked = this.selected.has(index);
     checkbox.disabled = blocked;
@@ -374,12 +374,15 @@ export class EvidenceImportModal extends Modal {
     meta.createDiv({ cls: "ei-excerpt", text: excerpt || this.s.t("noBody") });
     // Where it goes, in a few words; the full path is in the tooltip.
     meta.createDiv({ cls: "ei-path", text: this.s.saveTo(folderOf(item.plannedPath, this.s.t("root"))), attr: { title: item.plannedPath } });
-    if (item.duplicatePath && item.duplicateManaged) {
+    if (item.summaryOnly) {
+      meta.createDiv({ cls: "ei-sub", text: this.s.t("summaryOnlyNote") });
+    } else if (item.duplicatePath && item.duplicateManaged) {
       meta.createDiv({ cls: "ei-sub", text: this.s.t("updateNote") });
     } else if (item.duplicatePath && !item.batchDuplicate) {
       meta.createDiv({ cls: "ei-sub", text: this.s.t("conflictNote") });
     }
     if (item.batchDuplicate) row.createSpan({ cls: "ap-pill", text: this.s.t("pillBatchDup") });
+    else if (item.summaryOnly) row.createSpan({ cls: "ap-pill is-warn", text: this.s.t("pillSkip") });
     else if (item.duplicatePath && item.duplicateManaged) row.createSpan({ cls: "ap-pill is-accent", text: this.s.t("pillUpdate") });
     else if (item.duplicatePath) row.createSpan({ cls: "ap-pill is-warn", text: this.s.t("pillConflict") });
     else row.createSpan({ cls: "ap-pill is-good", text: this.s.t("pillNew") });
@@ -431,11 +434,12 @@ export class EvidenceImportModal extends Modal {
     for (const result of batch.results) {
       const row = list.createDiv({ cls: `ei-item is-${result.outcome}` });
       const meta = row.createDiv({ cls: "ei-meta" });
-      meta.createDiv({ cls: "ei-title", text: result.title });
+      // A post's own title is never translated; only the placeholder for a link that could not be read is the plugin's.
+      meta.createDiv({ cls: "ei-title", text: result.title === UNREADABLE_TITLE ? this.s.diagnostic(result.title) : result.title });
       if (result.path) meta.createDiv({ cls: "ei-path", text: this.s.saveTo(folderOf(result.path, this.s.t("root"))), attr: { title: result.path } });
       else if (result.displayUrl.startsWith("http")) meta.createDiv({ cls: "ei-path", text: result.displayUrl, attr: { title: result.displayUrl } });
       if (result.reason) meta.createDiv({ cls: "ei-sub", text: this.s.diagnostic(result.reason) });
-      if (result.warnings.length) meta.createDiv({ cls: "ei-sub", text: result.warnings.join("；") });
+      if (result.warnings.length) meta.createDiv({ cls: "ei-sub", text: result.warnings.map((warning) => this.s.diagnostic(warning)).join(this.s.lang === "zh" ? "；" : this.s.lang === "ja" ? "。" : "; ") });
       row.createSpan({ cls: `ap-pill ${OUTCOME_TONES[result.outcome]}`.trim(), text: this.s.outcome(result.outcome) });
       if (result.path) {
         const open = row.createEl("button", { text: this.s.t("openNote") });

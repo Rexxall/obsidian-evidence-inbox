@@ -105,16 +105,14 @@ describe("0.4.1 notes keep their heading", () => {
 });
 
 describe("0.5.0 regressions, second review, without a vault", () => {
-  it("only takes source markers outside code blocks", async () => {
+  it("skips the refresh when a code block before the region quotes a pair", async () => {
     const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
     const quoted = ["```", MANAGED_START, "我手写的说明", MANAGED_END, "```"].join("\n");
     const note = `---\na: 1\n---\n\n${quoted}\n\n${MANAGED_START}\n旧正文\n${MANAGED_END}\n`;
     const merged = mergeManagedBlock(note, `${MANAGED_START}\n新正文\n${MANAGED_END}`);
-    expect(merged.content).toContain(quoted);
-    if (merged.replaced) {
-      expect(merged.content).toContain(`${quoted}\n\n${MANAGED_START}\n新正文\n${MANAGED_END}`);
-      expect(merged.content).not.toContain("旧正文");
-    }
+    // As in 0.5.0: more than one pair in the note, so the refresh is skipped and nothing is written.
+    expect(merged.replaced).toBe(false);
+    expect(merged.content).toBe(note);
   });
 
   it("skips a refresh when an unfenced second marker makes the region unclear", async () => {
@@ -189,21 +187,17 @@ describe("0.5.0 regressions, third review, without a vault", () => {
       "<!-- evidence-inbox:user:start -->", "## 我的笔记", "", quote, "<!-- evidence-inbox:user:end -->", ""
     ].join("\n");
     const merged = mergeManagedBlock(note, `${MANAGED_START}\n${body("新正文")}\n${MANAGED_END}`);
-    expect(merged.content).toContain(quote);
-    if (merged.replaced) {
-      expect(merged.content).not.toContain("旧正文");
-      expect(merged.content.indexOf("新正文")).toBeLessThan(merged.content.indexOf("## 我的笔记"));
-    }
+    expect(merged.replaced).toBe(false);
+    expect(merged.content).toBe(note);
   });
 
-  it("refreshes a note that quotes the markers in a fence inside a callout", async () => {
+  it("skips, and keeps the note as it is, when a callout quotes the markers (0.5.0 behaviour)", async () => {
     const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
     const callout = ["> [!note] 引用", "> ```", `> ${MANAGED_START}`, `> ${MANAGED_END}`, "> ```"].join("\n");
     const note = [MANAGED_START, body("旧正文"), MANAGED_END, "", callout, ""].join("\n");
     const merged = mergeManagedBlock(note, `${MANAGED_START}\n${body("新正文")}\n${MANAGED_END}`);
-    expect(merged.replaced).toBe(true);
-    expect(merged.content).toContain(callout);
-    expect(merged.content).toContain("新正文");
+    expect(merged.replaced).toBe(false);
+    expect(merged.content).toBe(note);
   });
 
   it("skips when a quoted pair is not inside any fence", async () => {
@@ -240,5 +234,92 @@ describe("0.5.0 regressions, third review, without a vault", () => {
     const items = [sample, real] as unknown as Parameters<typeof aiTargets>[0];
     expect(aiTargets(items, new Set([0, 1]))).toEqual({ real: 1, sample: 1 });
     expect(aiTargets(items, new Set([0]))).toEqual({ real: 0, sample: 1 });
+  });
+});
+
+describe("0.5.0 regressions, fourth review, without a vault", () => {
+  const body = (text: string) => `> [!ei-source] 作者\n\n## 原始内容\n\n${text}`;
+
+  it("never writes into the user's code block when a closed block above shows fence syntax (path A)", async () => {
+    const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    const quote = ["```", MANAGED_START, "## 原始内容", "我手写的旧版摘录和说明", MANAGED_END, "```"].join("\n");
+    const note = ["```markdown", "- ```", "```", "", MANAGED_START, body("旧正文"), MANAGED_END, "", "## 我的笔记", "", quote, ""].join("\n");
+    const merged = mergeManagedBlock(note, `${MANAGED_START}\n${body("新正文")}\n${MANAGED_END}`);
+    expect(merged.replaced).toBe(false);
+    expect(merged.content).toBe(note);
+  });
+
+  it("never removes writing between the region and my notes when the post has a list tilde line (path B)", async () => {
+    const { mergeManagedBlock, safeSourceText, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    const note = [
+      MANAGED_START, body(safeSourceText("- ~~~重点分隔~~~")), MANAGED_END, "",
+      "我自己的摘要", "", "~~~", MANAGED_END, "~~~", ""
+    ].join("\n");
+    const merged = mergeManagedBlock(note, `${MANAGED_START}\n${body("新正文")}\n${MANAGED_END}`);
+    expect(merged.replaced).toBe(false);
+    expect(merged.content).toBe(note);
+  });
+
+  it("refreshes a note saved with Windows line endings", async () => {
+    const { mergeManagedBlock, MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    const note = [MANAGED_START, body("旧正文"), MANAGED_END, "", "## 我的笔记", ""].join("\r\n");
+    const merged = mergeManagedBlock(note, `${MANAGED_START}\n${body("新正文")}\n${MANAGED_END}`);
+    expect(merged.replaced).toBe(true);
+    expect(merged.content).toContain("新正文");
+    expect(merged.content).not.toContain("旧正文");
+  });
+
+  const skeletonPage = (detail: string) => [
+    "<html><head><title>该笔记已删除 - 小红书</title>",
+    `<meta property="og:url" content="https://www.xiaohongshu.com/explore/${ID}">`,
+    '<meta property="og:description" content="作者已删除这篇笔记">',
+    `</head><body><script>window.__INITIAL_STATE__={"note":{"noteDetailMap":{"${ID}":${detail}}}};</script></body></html>`
+  ].join("");
+
+  for (const detail of [
+    `{"note":{"noteId":"${ID}","title":"","desc":"","imageList":[],"user":{"userId":"","nickname":""}}}`,
+    `{"note":{"noteId":"${ID}"}}`,
+    `{"note":{"id":"${ID}"}}`,
+    '{"note":{"type":"normal"}}',
+    '{"note":{"user":{"nickname":""}}}',
+    '{"note":{"desc":"   "}}',
+    '{"note":{"imageList":[{}]}}',
+    '{"note":{"title":"该笔记已删除","desc":"作者已删除这篇笔记"}}'
+  ]) {
+    it(`does not take a skeleton detail for post data: ${detail.slice(0, 40)}`, () => {
+      let parsed: ReturnType<typeof parseXhsPage> | null = null;
+      try {
+        parsed = parseXhsPage(skeletonPage(detail), { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` });
+      } catch {
+        parsed = null;
+      }
+      expect(parsed?.extractionMethod ?? "refused").not.toBe("initial_state");
+    });
+  }
+
+  it("imports a first post whose title only starts like a sign-in notice", () => {
+    const html = [
+      "<html><head><title>请登录官网下载最新版 - 小红书</title>",
+      `<meta property="og:url" content="https://www.xiaohongshu.com/explore/${ID}">`,
+      '<meta property="og:description" content="三步装好">',
+      "</head><body></body></html>"
+    ].join("");
+    expect(parseXhsPage(html, { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` }).sourceId).toBe(ID);
+  });
+
+  it("has no stray bracket when the platform gives no error code, and translates the results window", async () => {
+    const { Strings } = await import("../src/ui/i18n");
+    const en = new Strings("en");
+    expect(en.diagnostic("小红书没有放行这次匿名访问，转到了登录或验证页。插件不登录，也不绕过验证。")).not.toContain(")");
+    const han = /\p{Script=Han}/u;
+    for (const text of [
+      "公开页面请求失败（HTTP 403）。 稍后重试；插件不会尝试绕过平台限制。",
+      "检测到循环重定向，已停止请求。 打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。",
+      "无法预览的链接",
+      "本批已有相同来源，已跳过重复项。",
+      "已有同源笔记，但来源区标记缺失、位置不对，或笔记里另有引用的标记；为保护你的内容已跳过更新。",
+      "未提取到正文，请打开原链接核对。",
+      "未提取到公开图片。"
+    ]) expect(en.diagnostic(text), text).not.toMatch(han);
   });
 });

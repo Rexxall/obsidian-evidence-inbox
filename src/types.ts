@@ -58,6 +58,8 @@ export interface PreviewSuccess {
   duplicatePath?: string;
   duplicateManaged?: boolean;
   batchDuplicate?: boolean;
+  /** A saved note whose page this time had only its summary, no post data: the import will skip it. */
+  summaryOnly?: boolean;
 }
 
 export interface PreviewFailure {

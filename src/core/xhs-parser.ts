@@ -144,15 +144,15 @@ function selectNote(state: JsonRecord | null, requestedNoteId: string | null): {
   return note && hasNoteContent(note) ? { id, note } : null;
 }
 
+/**
+ * Post data only when the title or the text is real words: not blank, and not a deleted, sign-in or check notice.
+ * IDs, a type, empty users or image lists are what error shells carry too, so on their own they are not a post.
+ */
 function hasNoteContent(note: JsonRecord): boolean {
-  return ["id", "noteId", "title", "displayTitle", "desc", "content", "imageList", "images", "user", "video", "type"]
-    .some((key) => {
-      const value = note[key];
-      if (value === undefined || value === null || value === "") return false;
-      if (Array.isArray(value)) return value.length > 0;
-      if (typeof value === "object") return Object.keys(value).length > 0;
-      return true;
-    });
+  return [note.title, note.displayTitle, note.desc, note.content].some((value) => {
+    const text = typeof value === "string" ? value.trim() : "";
+    return Boolean(text) && !isNoticeText(text, DELETED_NOTICE) && !isNoticeText(text, CHALLENGE_NOTICE);
+  });
 }
 
 function extractAuthor(note: JsonRecord): string {
@@ -231,7 +231,7 @@ export interface ParseXhsPageOptions {
 }
 
 const DELETED_NOTICE = /^(?:抱歉[，,]?\s*)?(?:(?:作者|用户)?已删除(?:这篇|该|此)?(?:笔记|内容|帖子)|(?:这篇|该|此|当前)?(?:笔记|内容|页面|帖子)(?:已被?(?:作者)?删除|不存在|已失效|已下架|无法(?:浏览|查看|访问)|暂时无法(?:浏览|查看)|仅作者可见))$/i;
-const CHALLENGE_NOTICE = /^(?:captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|登录|请(?:先)?登录.{0,12}|登录后(?:即可)?(?:查看|浏览).{0,12})$/i;
+const CHALLENGE_NOTICE = /^(?:captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|登录|请(?:先)?登录(?:后(?:继续)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)?|登录后(?:即可)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)$/i;
 
 /** True when the whole text, without the site name and closing punctuation, is a platform notice. */
 function isNoticeText(value: string, notice: RegExp): boolean {

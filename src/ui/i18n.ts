@@ -64,6 +64,8 @@ const W = {
   conflictNote: { zh: "该同源笔记的来源区标记缺失或位置不对，本次不会下载图片、调用 AI 或修改文件。", ja: "同じ投稿のノートで出典欄の印が見つからないか位置が違うため、今回は画像の保存、AI、ファイルの変更をしません。", en: "A note from the same post has its source markers missing or moved, so this run downloads no pictures, calls no AI and changes no file." },
   pillBatchDup: { zh: "批内重复，已排除", ja: "この中で重複、除外", en: "Repeated here, left out" },
   pillUpdate: { zh: "将安全更新", ja: "安全に更新", en: "Safe update" },
+  pillSkip: { zh: "将跳过", ja: "スキップ", en: "Will skip" },
+  summaryOnlyNote: { zh: "这次只读到页面摘要，没有帖子数据（可能是登录、删除或错误页）；已存的笔记不会被改动，稍后再试。", ja: "今回はページの概要だけで投稿データがありません（ログイン・削除・エラーのページかもしれません）。保存済みのノートは変えません。時間をおいてお試しください。", en: "Only the page summary came back this time, without the post data (perhaps a sign-in, deleted or error page). The saved note will not be changed; try again later." },
   pillConflict: { zh: "同源冲突，已保护", ja: "同じ投稿と衝突、保護", en: "Clash, kept safe" },
   pillNew: { zh: "新建", ja: "新規", en: "New" },
   importCancelled: { zh: "已取消；已经完成的条目不会回滚。", ja: "中止しました。終わった項目は元に戻しません。", en: "Cancelled; finished items are not rolled back." },
@@ -212,16 +214,16 @@ export class Strings {
   diagnostic(text: string): string {
     if (this.lang === "zh") return text;
     const ja = this.lang === "ja";
+    let out = text;
+    // Each known sentence is replaced where it stands, so a reason followed by its next step translates as two.
     for (const [pattern, en, jp] of DIAGNOSTICS) {
-      const match = text.match(pattern);
-      if (!match) continue;
-      // `$1` is the captured value; `$1?(…)` is the bracketed part, shown only when there is a value.
-      const fill = (value: string) => value
-        .replace(/\$(\d)\?\(([^)]*)\)/g, (_, n: string, part: string) => match[Number(n)] ? part.replace("#", match[Number(n)]!) : "")
-        .replace(/\$(\d)/g, (_, n: string) => match[Number(n)] ?? "");
-      return fill(ja ? jp : en);
+      const anywhere = new RegExp(pattern.source.replace(/^\^/, "").replace(/\$$/, ""), "g");
+      out = out.replace(anywhere, (...match: unknown[]) => {
+        const groups = match.slice(1, -2).map((value) => typeof value === "string" ? value : undefined);
+        return (ja ? jp : en)(groups);
+      });
     }
-    return text;
+    return out;
   }
 
   /** Progress labels come from the import service in Chinese; the two it uses are known. */
@@ -234,32 +236,43 @@ export class Strings {
 }
 
 /** Preview failure reasons and next steps the import service writes in Chinese, with their English and Japanese. */
-const DIAGNOSTICS: Array<[RegExp, string, string]> = [
-  [/^公开页面请求失败（HTTP (\d+)）。$/, "The page request failed (HTTP $1).", "ページの取得に失敗しました（HTTP $1）。"],
-  [/^原帖已删除、设为私密，或分享链接已过期。$/, "The post was deleted or made private, or the share link has expired.", "元の投稿は削除されたか非公開になったか、共有リンクの期限が切れています。"],
-  [/^小红书返回了空页面。$/, "Xiaohongshu returned an empty page.", "小紅書から空のページが返されました。"],
-  [/^公开页面返回了不一致的笔记标识，已停止导入。$/, "The page named a different post than the link; import stopped.", "ページの投稿 ID がリンクと一致しないため、取り込みを止めました。"],
-  [/^页面没有提供与链接一致的公开笔记证据。$/, "The page gave no sign that it is the post in the link.", "ページからリンクの投稿だと確認できませんでした。"],
-  [/^该链接不是公开笔记，或页面结构暂不受支持。$/, "This link is not a public post, or the page layout is not supported yet.", "公開ノートのリンクではないか、まだ対応していないページ構成です。"],
-  [/^小红书返回了验证、登录或不可用页面。$/, "Xiaohongshu returned a verification, sign-in or unavailable page.", "小紅書から認証・ログイン・利用不可のページが返されました。"],
-  [/^公开元数据不足，无法确认这是一篇可归档笔记。$/, "The page says too little to confirm it is a post that can be saved.", "公開情報が少なく、保存できる投稿か確認できません。"],
-  [/^只支持小红书公开页面或 xhslink 分享链接。$/, "Only public Xiaohongshu pages and xhslink share links are supported.", "小紅書の公開ページと xhslink の共有リンクだけに対応しています。"],
-  [/^公开页面体积异常，已停止解析。$/, "The page is unusually large; reading stopped.", "ページが異常に大きいため、読み取りを止めました。"],
-  [/^网络请求超时，请稍后重试。$/, "The request timed out; try again later.", "通信がタイムアウトしました。しばらくしてからもう一度お試しください。"],
-  [/^操作已取消。$/, "Cancelled.", "キャンセルしました。"],
-  [/^示例模式不联网。$/, "The sample never goes online.", "サンプルはネットに接続しません。"],
-  [/^小红书没有放行这次匿名访问，转到了登录或验证页(?:（代码 (\d+)）)?。插件不登录，也不绕过验证。$/, "Xiaohongshu did not let the anonymous visit through and sent it to its sign-in or verification page$1?( (code #)). The plugin does not sign in or get around the check.", "小紅書が匿名のアクセスを通さず、ログインか認証のページに転送しました$1?(（コード #）)。プラグインはログインせず、認証を回避しません。"],
-  [/^检测到循环重定向，已停止请求。$/, "The page kept redirecting in a loop; the request stopped.", "転送がループしたため、リクエストを止めました。"],
-  [/^重定向次数过多，已停止请求。$/, "Too many redirects; the request stopped.", "転送が多すぎるため、リクエストを止めました。"],
-  [/^网络目标(?:不是公开地址|解析到非公开地址)，已停止请求。$/, "The address is not a public one; the request stopped.", "公開アドレスではないため、リクエストを止めました。"],
-  [/^服务器返回了不受支持的压缩格式。$/, "The server answered in a compression format the plugin cannot read.", "サーバーが対応していない圧縮形式で返しました。"],
-  [/^响应超过 (\d+) MB 限制。$/, "The answer is over the $1 MB limit.", "応答が $1 MB の上限を超えています。"],
-  [/^这次只读到页面摘要，没有帖子数据（可能是登录、删除或错误页）；已存的原文没有改动，稍后再试。$/, "Only the page summary came back, without the post data (perhaps a sign-in, deleted or error page); the saved text was not changed. Try again later.", "ページの概要だけが返り、投稿データがありませんでした（ログイン・削除・エラーのページかもしれません）。保存済みの本文は変えていません。時間をおいてお試しください。"],
-  [/^重定向目标不在允许的小红书域名或路径中。$/, "The redirect led outside the allowed Xiaohongshu addresses.", "転送先が許可された小紅書のアドレスではありません。"],
-  [/^收藏里失效的帖子无法再取回；如果你之前存过，库里的那篇不会被改动。$/, "A post that is gone cannot be fetched again; a copy you saved earlier stays as it is.", "消えた投稿はもう取得できません。以前保存したノートはそのまま残ります。"],
-  [/^确认它是公开笔记而不是主页\/专辑，并在浏览器中检查链接仍可打开。$/, "Check that it is a public post, not a profile or board, and that the link still opens in a browser.", "プロフィールやボードではなく公開ノートであること、ブラウザでリンクが開けることを確認してください。"],
-  [/^隔一段时间再试，或先在浏览器里打开原链接确认公开可见；插件不会尝试绕过平台限制。$/, "Try again later, or open the link in a browser to check it is public; the plugin does not get around platform limits.", "時間をおいて試すか、ブラウザでリンクを開いて公開か確認してください。プラグインはプラットフォームの制限を回避しません。"],
-  [/^稍后重试；插件不会尝试绕过平台限制。$/, "Try again later; the plugin does not get around platform limits.", "時間をおいてもう一度お試しください。プラグインはプラットフォームの制限を回避しません。"],
-  [/^检查网络后重试该条链接。$/, "Check your connection and try this link again.", "接続を確認して、このリンクをもう一度お試しください。"],
-  [/^打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。$/, "Open the link to check it is public; if it still fails, keep this message for a compatibility fix.", "リンクを開いて公開か確認してください。それでも失敗する場合は、修正のためにこのメッセージを控えてください。"]
+type Say = (groups: Array<string | undefined>) => string;
+
+const DIAGNOSTICS: Array<[RegExp, Say, Say]> = [
+  [/^无法预览的链接$/, () => "Link that could not be previewed", () => "プレビューできなかったリンク"],
+  [/^本批已有相同来源，已跳过重复项。$/, () => "The same post is already in this batch; this repeat was skipped.", () => "同じ投稿がこの回にすでにあるため、重複分をスキップしました。"],
+  [/^已有同源笔记，但来源区标记缺失、位置不对，或笔记里另有引用的标记；为保护你的内容已跳过更新。$/, () => "A note from this post exists, but its source markers are missing, moved, or quoted elsewhere in the note; it was skipped to keep your writing safe.", () => "同じ投稿のノートがありますが、出典欄の印がないか、位置が違うか、ノートの別の場所に引用されています。書き込みを守るため更新しませんでした。"],
+  [/^已有同源笔记，但来源区标记缺失、位置不对，或笔记里另有引用的标记；未发起图片或 AI 请求，也未修改文件。$/, () => "A note from this post exists, but its source markers are missing, moved, or quoted elsewhere in the note; no picture or AI request was made and no file was changed.", () => "同じ投稿のノートがありますが、出典欄の印がないか、位置が違うか、ノートの別の場所に引用されています。画像や AI の通信もファイルの変更もしていません。"],
+  [/^未提取到正文，请打开原链接核对。$/, () => "No post text was found; open the original link to check.", () => "本文が取れませんでした。元のリンクを開いて確認してください。"],
+  [/^未提取到公开图片。$/, () => "No public pictures were found.", () => "公開画像が取れませんでした。"],
+  [/^仅提取到公开 Open Graph 元数据，正文可能被截断。$/, () => "Only the page summary (Open Graph) was read; the text may be cut short.", () => "ページの概要（Open Graph）だけを読みました。本文が途中で切れている可能性があります。"],
+  [/^AI 尚未完成配置，已保留可手填模板。$/, () => "AI is not set up yet; the card was kept as a template to fill in.", () => "AI の設定がまだです。カードは手で書けるひな形のまま残しました。"],
+  [/^示例图片的位置已有别的文件或文件夹，没有覆盖。$/, () => "Another file or folder is already where the sample picture goes; it was not replaced.", () => "サンプル画像の保存先に別のファイルかフォルダーがあるため、置き換えませんでした。"],
+  [/^公开页面请求失败（HTTP (\d+)）。$/, (g) => `The page request failed (HTTP ${g[0] ?? ""}).`, (g) => `ページの取得に失敗しました（HTTP ${g[0] ?? ""}）。`],
+  [/^原帖已删除、设为私密，或分享链接已过期。$/, () => "The post was deleted or made private, or the share link has expired.", () => "元の投稿は削除されたか非公開になったか、共有リンクの期限が切れています。"],
+  [/^小红书返回了空页面。$/, () => "Xiaohongshu returned an empty page.", () => "小紅書から空のページが返されました。"],
+  [/^公开页面返回了不一致的笔记标识，已停止导入。$/, () => "The page named a different post than the link; import stopped.", () => "ページの投稿 ID がリンクと一致しないため、取り込みを止めました。"],
+  [/^页面没有提供与链接一致的公开笔记证据。$/, () => "The page gave no sign that it is the post in the link.", () => "ページからリンクの投稿だと確認できませんでした。"],
+  [/^该链接不是公开笔记，或页面结构暂不受支持。$/, () => "This link is not a public post, or the page layout is not supported yet.", () => "公開ノートのリンクではないか、まだ対応していないページ構成です。"],
+  [/^小红书返回了验证、登录或不可用页面。$/, () => "Xiaohongshu returned a verification, sign-in or unavailable page.", () => "小紅書から認証・ログイン・利用不可のページが返されました。"],
+  [/^公开元数据不足，无法确认这是一篇可归档笔记。$/, () => "The page says too little to confirm it is a post that can be saved.", () => "公開情報が少なく、保存できる投稿か確認できません。"],
+  [/^只支持小红书公开页面或 xhslink 分享链接。$/, () => "Only public Xiaohongshu pages and xhslink share links are supported.", () => "小紅書の公開ページと xhslink の共有リンクだけに対応しています。"],
+  [/^公开页面体积异常，已停止解析。$/, () => "The page is unusually large; reading stopped.", () => "ページが異常に大きいため、読み取りを止めました。"],
+  [/^网络请求超时，请稍后重试。$/, () => "The request timed out; try again later.", () => "通信がタイムアウトしました。しばらくしてからもう一度お試しください。"],
+  [/^操作已取消。$/, () => "Cancelled.", () => "キャンセルしました。"],
+  [/^示例模式不联网。$/, () => "The sample never goes online.", () => "サンプルはネットに接続しません。"],
+  [/^小红书没有放行这次匿名访问，转到了登录或验证页(?:（代码 (\d+)）)?。插件不登录，也不绕过验证。$/, (g) => `Xiaohongshu did not let the anonymous visit through and sent it to its sign-in or verification page${g[0] ? ` (code ${g[0]})` : ""}. The plugin does not sign in or get around the check.`, (g) => `小紅書が匿名のアクセスを通さず、ログインか認証のページに転送しました${g[0] ? `（コード ${g[0]}）` : ""}。プラグインはログインせず、認証を回避しません。`],
+  [/^检测到循环重定向，已停止请求。$/, () => "The page kept redirecting in a loop; the request stopped.", () => "転送がループしたため、リクエストを止めました。"],
+  [/^重定向次数过多，已停止请求。$/, () => "Too many redirects; the request stopped.", () => "転送が多すぎるため、リクエストを止めました。"],
+  [/^网络目标(?:不是公开地址|解析到非公开地址)，已停止请求。$/, () => "The address is not a public one; the request stopped.", () => "公開アドレスではないため、リクエストを止めました。"],
+  [/^服务器返回了不受支持的压缩格式。$/, () => "The server answered in a compression format the plugin cannot read.", () => "サーバーが対応していない圧縮形式で返しました。"],
+  [/^响应超过 (\d+) MB 限制。$/, (g) => `The answer is over the ${g[0] ?? ""} MB limit.`, (g) => `応答が ${g[0] ?? ""} MB の上限を超えています。`],
+  [/^这次只读到页面摘要，没有帖子数据（可能是登录、删除或错误页）；已存的原文没有改动，稍后再试。$/, () => "Only the page summary came back, without the post data (perhaps a sign-in, deleted or error page); the saved text was not changed. Try again later.", () => "ページの概要だけが返り、投稿データがありませんでした（ログイン・削除・エラーのページかもしれません）。保存済みの本文は変えていません。時間をおいてお試しください。"],
+  [/^重定向目标不在允许的小红书域名或路径中。$/, () => "The redirect led outside the allowed Xiaohongshu addresses.", () => "転送先が許可された小紅書のアドレスではありません。"],
+  [/^收藏里失效的帖子无法再取回；如果你之前存过，库里的那篇不会被改动。$/, () => "A post that is gone cannot be fetched again; a copy you saved earlier stays as it is.", () => "消えた投稿はもう取得できません。以前保存したノートはそのまま残ります。"],
+  [/^确认它是公开笔记而不是主页\/专辑，并在浏览器中检查链接仍可打开。$/, () => "Check that it is a public post, not a profile or board, and that the link still opens in a browser.", () => "プロフィールやボードではなく公開ノートであること、ブラウザでリンクが開けることを確認してください。"],
+  [/^隔一段时间再试，或先在浏览器里打开原链接确认公开可见；插件不会尝试绕过平台限制。$/, () => "Try again later, or open the link in a browser to check it is public; the plugin does not get around platform limits.", () => "時間をおいて試すか、ブラウザでリンクを開いて公開か確認してください。プラグインはプラットフォームの制限を回避しません。"],
+  [/^稍后重试；插件不会尝试绕过平台限制。$/, () => "Try again later; the plugin does not get around platform limits.", () => "時間をおいてもう一度お試しください。プラグインはプラットフォームの制限を回避しません。"],
+  [/^检查网络后重试该条链接。$/, () => "Check your connection and try this link again.", () => "接続を確認して、このリンクをもう一度お試しください。"],
+  [/^打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。$/, () => "Open the link to check it is public; if it still fails, keep this message for a compatibility fix.", () => "リンクを開いて公開か確認してください。それでも失敗する場合は、修正のためにこのメッセージを控えてください。"],
 ];

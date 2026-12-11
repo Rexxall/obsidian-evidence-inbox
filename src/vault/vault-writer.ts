@@ -173,7 +173,7 @@ export class EvidenceVaultWriter {
         return {
           outcome: "skipped",
           path: existing.path,
-          reason: "已有同源笔记，但来源区标记缺失或位置不对；为保护你的内容已跳过更新。"
+          reason: "已有同源笔记，但来源区标记缺失、位置不对，或笔记里另有引用的标记；为保护你的内容已跳过更新。"
         };
       }
       try {

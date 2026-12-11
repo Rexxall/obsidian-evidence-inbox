@@ -260,48 +260,6 @@ export interface MergeManagedResult {
   replaced: boolean;
 }
 
-/** Strips the container prefixes a fence may sit behind: block quotes and callouts (`>`), list items, indentation. */
-function stripContainers(line: string): string {
-  let rest = line;
-  for (let guard = 0; guard < 20; guard += 1) {
-    const next = rest
-      .replace(/^[ \t]*>[ \t]?/, "")
-      .replace(/^[ \t]*(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)[ \t]*/, "")
-      .replace(/^[ \t]+/, "");
-    if (next === rest) break;
-    rest = next;
-  }
-  return rest;
-}
-
-/**
- * For each line, whether it belongs to a fenced code block, opening and closing lines included. Fences are found the
- * CommonMark way, also behind list, quote and callout prefixes and indentation: an opening run of three or more ` or ~
- * (a backtick fence has no backtick in its info string), closed by a run of the same character at least as long with
- * nothing after it. An unclosed fence runs to the end of the note.
- */
-export function fencedLines(lines: string[]): boolean[] {
-  const fenced: boolean[] = [];
-  let open: { char: string; length: number } | null = null;
-  for (const line of lines) {
-    const rest = stripContainers(line);
-    if (open) {
-      fenced.push(true);
-      const close = rest.match(/^(`{3,}|~{3,})[ \t]*$/);
-      if (close && close[1]![0] === open.char && close[1]!.length >= open.length) open = null;
-      continue;
-    }
-    const start = rest.match(/^(`{3,}|~{3,})(.*)$/);
-    if (start && !(start[1]![0] === "`" && start[2]!.includes("`"))) {
-      open = { char: start[1]![0]!, length: start[1]!.length };
-      fenced.push(true);
-      continue;
-    }
-    fenced.push(false);
-  }
-  return fenced;
-}
-
 function occurrences(content: string, marker: string): number[] {
   const found: number[] = [];
   for (let at = content.indexOf(marker); at >= 0; at = content.indexOf(marker, at + 1)) found.push(at);
@@ -309,54 +267,21 @@ function occurrences(content: string, marker: string): number[] {
 }
 
 /**
- * The source region, or null when it cannot be told for certain; a refresh then skips the note and reports a conflict.
- *
- * With one start and one end marker in the whole note, that pair is the region (as in 0.5.0). With more, markers
- * quoted in code blocks are set aside: every other occurrence must stand alone at the start of its line, there must be
- * exactly one start and one end left, and the region between them must read like a source region ("## 原始内容").
- * Anything else is skipped, never written to.
+ * The source region, or null; a refresh then skips the note and reports a conflict. As in 0.5.0, the region is
+ * replaced only when the whole note, code blocks included, has exactly one start and one end marker, in that order,
+ * with no other region inside. A marker quoted anywhere else (a code block, a callout) therefore skips the refresh:
+ * the safe direction, since nothing the user wrote can be written over. Line endings do not matter: the markers
+ * contain no line break and are counted as they are.
  */
 export function managedRegion(content: string): { start: number; end: number } | null {
-  let starts = occurrences(content, MANAGED_START);
-  let ends = occurrences(content, MANAGED_END);
-  const plain = starts.length === 1 && ends.length === 1;
-  if (!plain) {
-    const lines = content.split("\n");
-    const fenced = fencedLines(lines);
-    const lineStarts: number[] = [];
-    let offset = 0;
-    for (const line of lines) {
-      lineStarts.push(offset);
-      offset += line.length + 1;
-    }
-    const lineOf = (at: number): number => {
-      let index = lineStarts.length - 1;
-      while (index > 0 && lineStarts[index]! > at) index -= 1;
-      return index;
-    };
-    const outside = (positions: number[], marker: string): number[] | null => {
-      const kept: number[] = [];
-      for (const at of positions) {
-        const index = lineOf(at);
-        if (fenced[index]) continue;
-        if (at !== lineStarts[index] || lines[index]!.trimEnd() !== marker) return null;
-        kept.push(at);
-      }
-      return kept;
-    };
-    const keptStarts = outside(starts, MANAGED_START);
-    const keptEnds = outside(ends, MANAGED_END);
-    if (!keptStarts || !keptEnds) return null;
-    starts = keptStarts;
-    ends = keptEnds;
-  }
+  const starts = occurrences(content, MANAGED_START);
+  const ends = occurrences(content, MANAGED_END);
   if (starts.length !== 1 || ends.length !== 1) return null;
   const start = starts[0]!;
   const end = ends[0]!;
   if (end < start) return null;
   const inside = content.slice(start + MANAGED_START.length, end);
-  if ([MANAGED_START, KNOWLEDGE_START, KNOWLEDGE_END, USER_START, USER_END].some((marker) => inside.includes(marker))) return null;
-  if (!plain && !/^## 原始内容[ \t]*$/m.test(inside)) return null;
+  if ([KNOWLEDGE_START, KNOWLEDGE_END, USER_START, USER_END].some((marker) => inside.includes(marker))) return null;
   return { start, end };
 }
 
@@ -366,7 +291,7 @@ export function mergeManagedBlock(existingContent: string, nextManagedBlock: str
   const { start, end } = region;
   const afterEnd = end + MANAGED_END.length;
   // Notes from 0.4.1 open the region with "# <title>"; it stays, so links to that heading keep landing.
-  const heading = existingContent.slice(start + MANAGED_START.length, end).trimStart().match(/^# [^\n]+/)?.[0];
+  const heading = existingContent.slice(start + MANAGED_START.length, end).trimStart().match(/^# [^\r\n]+/)?.[0];
   const block = heading && nextManagedBlock.startsWith(`${MANAGED_START}\n`) && !nextManagedBlock.includes(`\n${heading}\n`)
     ? `${MANAGED_START}\n${heading}\n\n${nextManagedBlock.slice(MANAGED_START.length + 1)}`
     : nextManagedBlock;

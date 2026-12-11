@@ -1,5 +1,6 @@
 // eslint-disable-next-line no-control-regex -- control characters are exactly what must be rejected
 const FORBIDDEN_FILENAME = /[\\/:*?"<>|[\]#^\u0000-\u001f\u007f]/g;
+const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i;
 // eslint-disable-next-line no-control-regex -- control characters are exactly what must be rejected
 const FORBIDDEN_VAULT_PART = /[[\]|#^\u0000-\u001f\u007f]/;
 
@@ -30,7 +31,10 @@ export function safeFilename(value: string, fallback = "未命名", maxLength = 
     .replace(/[. ]+$/g, "")
     .replace(/^\.+/g, "")
     .trim();
-  return [...(cleaned || fallback)].slice(0, maxLength).join("");
+  const name = [...(cleaned || fallback)].slice(0, maxLength).join("");
+  // Windows refuses device names (CON, NUL, COM1…) as file names, with or without an extension.
+  const stem = name.split(".")[0]!.trim();
+  return WINDOWS_DEVICE.test(stem) ? `${stem}_${name.slice(name.split(".")[0]!.length)}` : name;
 }
 
 /**

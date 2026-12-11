@@ -48,6 +48,7 @@ function fakeApp(cacheEnabled = true, blockedFolder = ""): {
   app: App;
   textFiles: Map<string, string>;
   frontmatter: Map<string, Record<string, unknown>>;
+  binaryFiles: Map<string, ArrayBuffer>;
   setProcessInterleave: (callback: ((content: string) => string) | null) => void;
   setFrontmatterFailure: (value: boolean) => void;
 } {
@@ -109,6 +110,7 @@ function fakeApp(cacheEnabled = true, blockedFolder = ""): {
     app: app as unknown as App,
     textFiles,
     frontmatter,
+    binaryFiles,
     setProcessInterleave: (callback) => { processInterleave = callback; },
     setFrontmatterFailure: (value) => { frontmatterFailure = value; }
   };
@@ -256,7 +258,8 @@ describe("batch import transaction", () => {
     );
     expect(textFiles.get(notePath)).toContain("我手填的卡片不会丢。");
     expect(textFiles.get(notePath)).toContain("刷新后的来源正文");
-    expect(frontmatter.get(notePath)?.source_title).toBe("刷新后的来源标题");
+    // source_title is written once; a refresh never replaces it, since in a 0.4.1 note it can be the user's own.
+    expect(frontmatter.get(notePath)?.source_title).toBe("可重复导入的来源");
     expect(frontmatter.get(notePath)?.tags).toEqual(expect.arrayContaining(["我的标签", "evidence-inbox"]));
     expect(frontmatter.get(notePath)?.knowledge_template).toBe("creator");
     expect(frontmatter.get(notePath)?.published_at).toBeUndefined();
@@ -367,10 +370,10 @@ describe("batch import transaction", () => {
     expect([...textFiles.keys()].filter((path) => path.startsWith("Evidence Inbox/小红书/"))).toHaveLength(2);
   });
 
-  it("leaves a note saved by 0.4.2 or earlier under its name, in its property order, with the user's writing", async () => {
+  it("leaves a note saved by 0.4.1 or earlier under its name, in its property order, with the user's writing", async () => {
     const { app, textFiles, frontmatter } = fakeApp();
     const id = "67abc1230000000012345678";
-    // Written exactly as 0.4.2 did: `<title>--<id>.md`, internal properties first, ISO timestamps.
+    // Written exactly as 0.4.1 did: `<title>--<id>.md`, internal properties first, ISO timestamps.
     const oldPath = `Evidence Inbox/小红书/可重复导入的来源--${id}.md`;
     const oldNote = [
       "---",
@@ -684,5 +687,202 @@ describe("bundled sample", () => {
     expect(content).toContain(USER_END);
     expect(content).toMatch(/^sample: true$/m);
     expect(frontmatter.get(path)?.sample).toBe(true);
+  });
+});
+
+/** Answers every page with a post of the given title; counts page requests. */
+class TitledPageHttp extends FakeHttp {
+  pageCalls = 0;
+  constructor(private readonly title: string) { super(); }
+  override async getText(url = ""): Promise<HttpTextResponse> {
+    this.pageCalls += 1;
+    const id = url.match(/[0-9a-f]{24}/)?.[0] ?? "67abc1230000000066666666";
+    return {
+      status: 200,
+      headers: { "content-type": "text/html" },
+      text: `<script>window.__INITIAL_STATE__={"note":{"noteDetailMap":{"${id}":{"note":{"id":"${id}","title":"${this.title}","desc":"正文","user":{"nickname":"作者"}}}}}};</script>`
+    };
+  }
+}
+
+describe("0.5.0 regressions", () => {
+  const samplePicture = "Evidence Inbox/Assets/000000000000000000000001-01.png";
+
+  it("does not overwrite a picture already at the sample's image path", async () => {
+    const { app, binaryFiles } = fakeApp();
+    const mine = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).buffer;
+    await app.vault.createFolder("Evidence Inbox");
+    await app.vault.createFolder("Evidence Inbox/Assets");
+    await app.vault.createBinary(samplePicture, mine);
+    const settings = normalizeSettings({});
+    const previews = await EvidenceImportService.forSample(app, settings).preview([SAMPLE_URL]);
+    await EvidenceImportService.forSample(app, settings)
+      .importPreviews(previews, { template: "raw", localizeImages: true, generateWithAi: false });
+    expect(binaryFiles.get(samplePicture)).toBe(mine);
+  });
+
+  it("keeps an edited sample picture when the sample is tried again", async () => {
+    const { app, binaryFiles } = fakeApp();
+    const settings = normalizeSettings({});
+    const run = async () => {
+      const previews = await EvidenceImportService.forSample(app, settings).preview([SAMPLE_URL]);
+      return EvidenceImportService.forSample(app, settings)
+        .importPreviews(previews, { template: "raw", localizeImages: true, generateWithAi: false });
+    };
+    await run();
+    const annotated = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9, 9]).buffer;
+    binaryFiles.set(samplePicture, annotated);
+    const second = await run();
+    expect(second.results[0]?.outcome).toBe("updated");
+    expect(binaryFiles.get(samplePicture)).toBe(annotated);
+  });
+
+  it("keeps a source_title the user wrote when the note is refreshed", async () => {
+    const { app, frontmatter } = fakeApp();
+    const id = "67abc1230000000012345678";
+    const path = `Evidence Inbox/小红书/可重复导入的来源--${id}.md`;
+    await app.vault.create(path, [
+      "---",
+      `evidence_source_id: "${id}"`,
+      'source_title: "我的译名"',
+      "---",
+      "",
+      MANAGED_START,
+      "旧正文",
+      MANAGED_END,
+      ""
+    ].join("\n"));
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null);
+    const result = await service.importPreviews([preview(source(id))], { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(result.results[0]?.outcome).toBe("updated");
+    expect(frontmatter.get(path)?.source_title).toBe("我的译名");
+  });
+
+  it("saves the sample with local-image switch off without any address on the Xiaohongshu image host", async () => {
+    const { app, textFiles } = fakeApp();
+    const settings = normalizeSettings({});
+    const previews = await EvidenceImportService.forSample(app, settings).preview([SAMPLE_URL]);
+    const batch = await EvidenceImportService.forSample(app, settings)
+      .importPreviews(previews, { template: "raw", localizeImages: false, generateWithAi: false });
+    const content = textFiles.get(batch.results[0]!.path!)!;
+    expect(content).not.toMatch(/https?:\/\//u);
+  });
+
+  it("saves the sample without remote images when the image folder cannot be made", async () => {
+    const { app, textFiles } = fakeApp(true, "Evidence Inbox/Assets");
+    const settings = normalizeSettings({});
+    const previews = await EvidenceImportService.forSample(app, settings).preview([SAMPLE_URL]);
+    const batch = await EvidenceImportService.forSample(app, settings)
+      .importPreviews(previews, { template: "raw", localizeImages: true, generateWithAi: false });
+    const content = textFiles.get(batch.results[0]!.path!)!;
+    expect(content).not.toMatch(/https?:\/\//u);
+  });
+
+  it("reads the sample link offline even through a normal import (the retry path)", async () => {
+    const { app } = fakeApp();
+    const http = new TitledPageHttp("不该被请求");
+    const service = new EvidenceImportService(app, normalizeSettings({}), http, null);
+    const previews = await service.preview([SAMPLE_URL]);
+    expect(http.pageCalls).toBe(0);
+    const item = previews[0]!;
+    if (item.kind !== "success") throw new Error("sample retry failed");
+    expect(item.source.sample).toBe(true);
+    await service.importPreviews(previews, { template: "raw", localizeImages: true, generateWithAi: false });
+    expect(http.binaryCalls).toBe(0);
+  });
+
+  it("previews the path a note is really saved under when an unrelated note has the title", async () => {
+    const { app } = fakeApp();
+    await app.vault.create("Evidence Inbox/小红书/周记.md", "我自己的周记");
+    const service = new EvidenceImportService(app, normalizeSettings({}), new TitledPageHttp("周记"), null);
+    const previews = await service.preview([
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000011",
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000012"
+    ]);
+    const planned = previews.map((item) => item.kind === "success" ? item.plannedPath : "");
+    const batch = await service.importPreviews(previews, { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(batch.results.map((result) => result.path)).toEqual(planned);
+    expect(planned).toEqual(["Evidence Inbox/小红书/周记-2.md", "Evidence Inbox/小红书/周记-3.md"]);
+  });
+
+  it("saves under the previewed name even when an earlier same-title post was unticked", async () => {
+    const { app } = fakeApp();
+    await app.vault.create("Evidence Inbox/小红书/周记.md", "我自己的周记");
+    const service = new EvidenceImportService(app, normalizeSettings({}), new TitledPageHttp("周记"), null);
+    const previews = await service.preview([
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000021",
+      "https://www.xiaohongshu.com/explore/67abc1230000000000000022"
+    ]);
+    const second = previews[1]!;
+    if (second.kind !== "success") throw new Error("preview failed");
+    const batch = await service.importPreviews([second], { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(batch.results[0]?.path).toBe(second.plannedPath);
+  });
+
+  it("still saves a note when its title and the first hundred numbered names are taken", async () => {
+    const { app } = fakeApp();
+    await app.vault.create("Evidence Inbox/小红书/周记.md", "x");
+    for (let n = 2; n <= 100; n += 1) await app.vault.create(`Evidence Inbox/小红书/周记-${n}.md`, "x");
+    const id = "67abc1230000000000000013";
+    const value = source(id);
+    value.title = "周记";
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null);
+    const planned = await new EvidenceVaultWriter(app, normalizeSettings({})).plannedPath("周记", id);
+    const batch = await service.importPreviews([preview(value)], { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(batch.results[0]?.outcome).toBe("created");
+    expect(batch.results[0]?.path).toBe(`Evidence Inbox/小红书/周记--${id}.md`);
+    expect(planned).toBe(batch.results[0]?.path);
+  });
+
+  it("refreshes a note whose own notes quote the source marker in a code block", async () => {
+    const { app, textFiles } = fakeApp();
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null);
+    const first = await service.importPreviews([preview(source())], { template: "raw", localizeImages: false, generateWithAi: false });
+    const path = first.results[0]!.path!;
+    textFiles.set(path, textFiles.get(path)!.replace("## 我的笔记\n", `## 我的笔记\n\n\`\`\`\n${MANAGED_START}\n${MANAGED_END}\n\`\`\`\n`));
+    const updated = source();
+    updated.body = "刷新后的正文";
+    const second = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null)
+      .importPreviews([preview(updated)], { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(second.results[0]?.outcome).toBe("updated");
+    expect(textFiles.get(path)).toContain("刷新后的正文");
+    expect(textFiles.get(path)).toContain(`\`\`\`\n${MANAGED_START}\n${MANAGED_END}\n\`\`\``);
+  });
+
+  it("keeps full timestamps when refreshing a note saved with them", async () => {
+    const { app, frontmatter } = fakeApp();
+    const id = "67abc1230000000012345679";
+    const path = `Evidence Inbox/小红书/旧笔记--${id}.md`;
+    await app.vault.create(path, [
+      "---",
+      `evidence_source_id: "${id}"`,
+      'captured_at: "2026-08-25T00:00:00.000Z"',
+      'published_at: "2026-12-07T08:45:10.125Z"',
+      "---",
+      "",
+      MANAGED_START,
+      "旧正文",
+      MANAGED_END,
+      ""
+    ].join("\n"));
+    const value = source(id);
+    value.publishedAt = "2026-12-07T08:45:10.125Z";
+    value.capturedAt = "2026-12-10T03:04:05.678Z";
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null);
+    await service.importPreviews([preview(value)], { template: "raw", localizeImages: false, generateWithAi: false });
+    expect(frontmatter.get(path)?.published_at).toBe("2026-12-07T08:45:10.125Z");
+    expect(frontmatter.get(path)?.captured_at).toBe("2026-12-10T03:04:05.678Z");
+  });
+
+  it("gives a local agent time for slow models and asks agy to delete its saved conversation", async () => {
+    const { app } = fakeApp();
+    const settings = normalizeSettings({ aiEnabled: true, ai: { provider: "antigravity", model: "gemini-4-neon-xhigh" } });
+    const ai = fakeAi(() => JSON.stringify({ insight: "洞察", claims: [], nextAction: "下一步" }));
+    await new EvidenceImportService(app, settings, new FakeHttp(), ai).importPreviews(
+      [preview(source("67abc1230000000077777770"))],
+      { template: "creator", localizeImages: false, generateWithAi: true }
+    );
+    expect(ai.calls[0]?.timeoutMs).toBeGreaterThanOrEqual(5 * 60 * 1000);
+    expect(ai.calls[0]?.cleanupConversation).toBe(true);
   });
 });

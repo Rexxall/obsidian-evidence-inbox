@@ -6,8 +6,13 @@ import { AiError, type AiClient } from "../vendor/rex-ai-kit/index";
 /** The parts of the shared AI client the import needs; tests pass a fake. */
 export type KnowledgeAi = Pick<AiClient, "complete" | "hasKey" | "provider">;
 
-/** Long enough for Claude Code or Codex on this computer to start and answer. */
+/** Long enough for an online service to answer a card. */
 export const AI_TIMEOUT_MS = 90_000;
+/**
+ * A program on this computer (Claude Code, Codex, Antigravity) starts up first, and some models it offers take
+ * several minutes; this matches the kit's own limit for those programs. Cancel stays available throughout.
+ */
+export const LOCAL_AGENT_TIMEOUT_MS = 5 * 60 * 1000;
 
 export function parseJsonObject(text: string): unknown {
   const withoutFence = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
@@ -30,7 +35,9 @@ export class AiKnowledgeClient {
       messages: [{ role: "user", content: templatePrompt(template, source, settings.userContext) }],
       temperature: 0.2,
       json: true,
-      timeoutMs: AI_TIMEOUT_MS,
+      timeoutMs: this.ai.provider(settings.ai).protocol === "cli" ? LOCAL_AGENT_TIMEOUT_MS : AI_TIMEOUT_MS,
+      // agy keeps every conversation, with the post text and "my goal", outside the vault: delete the one this card made.
+      cleanupConversation: true,
       ...(this.signal ? { signal: this.signal } : {})
     });
     let parsed: unknown;

@@ -121,6 +121,7 @@ function notANoteReason(url: URL): string {
 export function classifyShareInput(input: string, maxItems = 10): ShareSlips {
   const slips: ShareSlip[] = [];
   const seen = new Set<string>();
+  const leftOut = new Set<string>();
   let ready = 0;
   const matches = input.match(URL_PATTERN) ?? [];
   for (const match of matches) {
@@ -143,13 +144,16 @@ export function classifyShareInput(input: string, maxItems = 10): ShareSlips {
     const noteId = extractNoteIdFromUrl(url.toString());
     const key = noteId ? `note:${noteId.toLowerCase()}` : stripUrlSecrets(url.toString());
     const label = noteId ? `笔记 ${noteId.slice(0, 6)}…${noteId.slice(-4)}` : shortLabel(url);
+    const overLimit: ShareSlip = { kind: "over-limit", label, reason: `一次最多 ${maxItems} 条，这条请下一批再导` };
     if (seen.has(key)) {
-      slips.push({ kind: "duplicate", label, reason: "和上面重复，只读一次" });
+      // A repeat of a link left out of this batch is not read at all.
+      slips.push(leftOut.has(key) ? overLimit : { kind: "duplicate", label, reason: "和上面重复，只读一次" });
       continue;
     }
     seen.add(key);
     if (ready >= maxItems) {
-      slips.push({ kind: "over-limit", label, reason: `一次最多 ${maxItems} 条，这条请下一批再导` });
+      leftOut.add(key);
+      slips.push(overLimit);
       continue;
     }
     ready += 1;

@@ -3,8 +3,14 @@ import type EvidenceInboxPlugin from "../main";
 import { Strings } from "./i18n";
 
 export class EvidenceInboxOnboardingModal extends Modal {
-  constructor(app: App, private readonly owner: EvidenceInboxPlugin) {
+  /** `draft` is what the import window held when the quick start was opened from it; it goes back there. */
+  constructor(app: App, private readonly owner: EvidenceInboxPlugin, private readonly draft = "") {
     super(app);
+  }
+
+  startImport(sample = false): void {
+    this.close();
+    this.owner.openImportModal(this.draft, sample);
   }
 
   onOpen(): void {
@@ -29,22 +35,11 @@ export class EvidenceInboxOnboardingModal extends Modal {
     if (s.t("uiNote")) contentEl.createEl("p", { cls: "ei-muted", text: s.t("uiNote") });
     new Setting(contentEl)
       .addButton((button) => button.setButtonText(s.t("later")).onClick(() => this.close()))
-      .addButton((button) => button.setButtonText(s.t("sample")).onClick(() => {
-        this.close();
-        this.owner.openImportModal("", true);
-      }))
-      .addButton((button) => button.setButtonText(s.t("start")).setCta().onClick(() => {
-        this.close();
-        this.owner.openImportModal();
-      }));
+      .addButton((button) => button.setButtonText(s.t("sample")).onClick(() => this.startImport(true)))
+      .addButton((button) => button.setButtonText(s.t("start")).setCta().onClick(() => this.startImport()));
   }
 
   onClose(): void {
     this.contentEl.empty();
-    // Show it once; it stays available through the quick-start command.
-    if (!this.owner.settings.hasSeenOnboarding) {
-      this.owner.settings.hasSeenOnboarding = true;
-      void this.owner.saveSettings();
-    }
   }
 }

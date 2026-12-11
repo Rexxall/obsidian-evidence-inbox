@@ -98,4 +98,6 @@ export interface WriteNoteInput {
   aiError?: string;
   preserveKnowledgeCard?: boolean;
   preserveMediaState?: boolean;
+  /** The path the preview showed for a new note; used when it is still free. */
+  plannedPath?: string;
 }

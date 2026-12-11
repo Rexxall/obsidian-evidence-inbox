@@ -38,8 +38,7 @@ export function safeSourceText(value: string): string {
         .replace(/%%/g, "\\%\\%")
         // A tag or a heading only starts at the line start or after a space.
         .replace(/(^|\s)#/gu, "$1\\#");
-      // Indented lines would become code blocks; rules and setext underlines would become headings.
-      next = next.replace(/^(?:\t| {4,})+/, "");
+      // Leading indentation is kept as written (code and nested lists in tutorials); rules and setext underlines would become headings.
       if (/^\s*([-=*_])(?:\s*\1){2,}\s*$/.test(next)) next = `\\${next}`;
       if (/^\s*~~~/.test(next)) next = next.replace("~", "\\~");
       return next;
@@ -170,7 +169,18 @@ const NO_IMAGES_WARNING = "未提取到公开图片。";
 
 function renderImages(input: WriteNoteInput): string {
   const images = input.source.images;
-  if (!images.length) return "（公开页面没有图片）";
+  if (!images.length) return "（公开页面未提供可归档图片）";
+  // The sample's pictures exist only when drawn into the vault; its made-up addresses are never written into a note.
+  if (input.source.sample) {
+    const saved = images.flatMap((image) => image.localPath ? [`![[${safeWikiPath(image.localPath)}]]`] : []);
+    const missing = images.filter((image) => !image.localPath);
+    if (!missing.length) return saved.join("\n\n");
+    const errors = [...new Set(missing.flatMap((image) => image.downloadError ? [image.downloadError] : []))];
+    const note = errors.length
+      ? `（示例的 ${missing.length} 张图片没存进库：${errors.map(safeSourceText).join("；")}）`
+      : `（示例的 ${missing.length} 张图片没存进库：导入时关闭了“本地化图片”。）`;
+    return [...saved, note].join("\n\n");
+  }
   const embeds = images.map((image, index) => image.localPath
     ? `![[${safeWikiPath(image.localPath)}]]`
     : `![图片 ${index + 1}](<${stripUrlSecrets(image.remoteUrl)}>)`);
@@ -258,9 +268,9 @@ export function managedRegion(content: string): { start: number; end: number } |
   const start = content.indexOf(MANAGED_START);
   const end = content.indexOf(MANAGED_END);
   if (start < 0 || end < start) return null;
-  if (content.indexOf(MANAGED_START, start + 1) >= 0 || content.indexOf(MANAGED_END, end + 1) >= 0) return null;
+  // Only the first pair is the source region; a marker quoted further down (in a code block in "My notes") is the user's text.
   const inside = content.slice(start + MANAGED_START.length, end);
-  if ([KNOWLEDGE_START, KNOWLEDGE_END, USER_START, USER_END].some((marker) => inside.includes(marker))) return null;
+  if ([MANAGED_START, KNOWLEDGE_START, KNOWLEDGE_END, USER_START, USER_END].some((marker) => inside.includes(marker))) return null;
   return { start, end };
 }
 
@@ -269,8 +279,13 @@ export function mergeManagedBlock(existingContent: string, nextManagedBlock: str
   if (!region) return { content: existingContent, replaced: false };
   const { start, end } = region;
   const afterEnd = end + MANAGED_END.length;
+  // Notes from 0.4.1 open the region with "# <title>"; it stays, so links to that heading keep landing.
+  const heading = existingContent.slice(start + MANAGED_START.length, end).trimStart().match(/^# [^\n]+/)?.[0];
+  const block = heading && nextManagedBlock.startsWith(`${MANAGED_START}\n`) && !nextManagedBlock.includes(`\n${heading}\n`)
+    ? `${MANAGED_START}\n${heading}\n\n${nextManagedBlock.slice(MANAGED_START.length + 1)}`
+    : nextManagedBlock;
   return {
-    content: `${existingContent.slice(0, start)}${nextManagedBlock}${existingContent.slice(afterEnd)}`,
+    content: `${existingContent.slice(0, start)}${block}${existingContent.slice(afterEnd)}`,
     replaced: true
   };
 }

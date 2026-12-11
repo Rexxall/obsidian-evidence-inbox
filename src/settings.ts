@@ -22,7 +22,6 @@ export interface EvidenceInboxSettings {
   serifNumbers: boolean;
   /** Hide the properties the plugin keeps for itself (source ID, statuses) in the properties panel of its notes. */
   tidyProperties: boolean;
-  hasSeenOnboarding: boolean;
 }
 
 export const DEFAULT_SETTINGS: EvidenceInboxSettings = {
@@ -38,13 +37,12 @@ export const DEFAULT_SETTINGS: EvidenceInboxSettings = {
   userContext: "",
   noteCssClass: "",
   serifNumbers: true,
-  tidyProperties: true,
-  hasSeenOnboarding: false
+  tidyProperties: true
 };
 
 const TEMPLATES = new Set<KnowledgeTemplateId>(["raw", "research", "japan", "creator"]);
 
-/** The default every version up to 0.4.2 shipped with; a vault that already has settings keeps it. */
+/** The default every version up to 0.4.1 shipped with; a vault that already has settings keeps it. */
 const EARLIER_DEFAULT_TEMPLATE: KnowledgeTemplateId = "creator";
 
 export function normalizeSettings(value: unknown, configDir?: string): EvidenceInboxSettings {
@@ -72,8 +70,8 @@ export function normalizeSettings(value: unknown, configDir?: string): EvidenceI
     userContext: typeof loaded.userContext === "string" ? loaded.userContext.trim().slice(0, 4_000) : "",
     noteCssClass: typeof loaded.noteCssClass === "string" ? loaded.noteCssClass.trim() : "",
     serifNumbers: loaded.serifNumbers !== false,
-    tidyProperties: loaded.tidyProperties !== false,
-    hasSeenOnboarding: booleanValue(loaded.hasSeenOnboarding, false)
+    // `hasSeenOnboarding` from 0.4.1 is dropped: nothing opens by itself any more.
+    tidyProperties: loaded.tidyProperties !== false
   };
 }
 

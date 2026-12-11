@@ -113,7 +113,8 @@ describe("source text", () => {
     expect(out).toContain("\\$x\\^2\\$");
     expect(out).not.toContain("<!--");
     expect(out.split("\n")[6]).toBe("\\---");
-    expect(out.split("\n")[7]).toBe("缩进成代码");
+    // Indentation is the author's (code, nested steps): kept, as in 0.4.1. An indented block shows text; it never runs.
+    expect(out.split("\n")[7]).toBe("    缩进成代码");
     expect(out.split("\n")[8]).toBe("\\~~~");
     expect(out).toContain("\\[\\[链接\\]\\] \\!\\[\\]");
   });
@@ -161,7 +162,7 @@ describe("saved note layout", () => {
     value.source.warnings = ["未提取到公开图片。"];
     const block = renderManagedBlock(value);
     expect(block).not.toContain("[!warning]");
-    expect(block).toContain("（公开页面没有图片）");
+    expect(block).toContain("（公开页面未提供可归档图片）");
   });
 
   it("refuses a source region that swallowed another region's markers", () => {

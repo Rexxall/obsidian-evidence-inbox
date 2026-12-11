@@ -19,7 +19,8 @@ import type { HttpGateway } from "../network/http";
 import { MediaDownloader, reuseExistingMedia } from "../network/media-downloader";
 import { XhsPublicClient } from "../network/xhs-client";
 import { EvidenceVaultWriter } from "../vault/vault-writer";
-import { SampleHttpGateway } from "../core/sample";
+import { SAMPLE_NOTE_ID, SAMPLE_URL, SampleHttpGateway } from "../core/sample";
+import { extractNoteIdFromUrl } from "../core/urls";
 
 export interface BatchImportResult {
   results: ImportResult[];
@@ -61,6 +62,11 @@ function recoveryFor(error: unknown): string {
   return "打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。";
 }
 
+/** The bundled made-up post, however it was reached (the sample button, a retry, a pasted link): never fetched. */
+function isSampleLink(url: string): boolean {
+  return extractNoteIdFromUrl(url)?.toLowerCase() === SAMPLE_NOTE_ID;
+}
+
 function cloneSource(source: EvidenceSource): EvidenceSource {
   return { ...source, tags: [...source.tags], images: source.images.map((image) => ({ ...image })), warnings: [...source.warnings] };
 }
@@ -70,6 +76,7 @@ export class EvidenceImportService {
   static pageGapMs = 1_200;
 
   private readonly publicClient: XhsPublicClient;
+  private readonly sampleClient: XhsPublicClient;
   private readonly aiClient: AiKnowledgeClient | null;
   private readonly writer: EvidenceVaultWriter;
 
@@ -82,6 +89,7 @@ export class EvidenceImportService {
     private readonly sample = false
   ) {
     this.publicClient = new XhsPublicClient(http, signal);
+    this.sampleClient = new XhsPublicClient(new SampleHttpGateway(), signal);
     this.aiClient = ai ? new AiKnowledgeClient(ai, signal) : null;
     this.writer = new EvidenceVaultWriter(app, settings);
   }
@@ -114,18 +122,23 @@ export class EvidenceImportService {
     onProgress?: (progress: BatchProgress) => void
   ): Promise<PreviewItem[]> {
     let completed = 0;
+    // New notes in one batch that share a title get the names the save will give them (`-2`, `-3`).
+    const reserved = new Set<string>();
     const previews = await mapWithConcurrency(urls, 1, async (inputUrl, index): Promise<PreviewItem> => {
       if (index > 0) await this.pause(EvidenceImportService.pageGapMs);
       this.assertActive();
       try {
-        const source = await this.publicClient.fetchPublicNote(inputUrl);
-        if (this.sample) source.sample = true;
+        const sample = this.sample || isSampleLink(inputUrl);
+        const source = sample
+          ? await this.sampleClient.fetchPublicNote(SAMPLE_URL)
+          : await this.publicClient.fetchPublicNote(inputUrl);
+        if (sample) source.sample = true;
         const existing = await this.writer.inspectSource(source.sourceId);
         return {
           kind: "success",
           inputUrl,
           source,
-          plannedPath: existing?.file.path ?? await this.writer.plannedPath(source.title, source.sourceId),
+          plannedPath: existing?.file.path ?? await this.writer.plannedPath(source.title, source.sourceId, reserved),
           ...(existing ? { duplicatePath: existing.file.path, duplicateManaged: existing.managed } : {})
         };
       } catch (error) {
@@ -181,8 +194,11 @@ export class EvidenceImportService {
     let mediaState: MediaState = "skipped";
     if (options.localizeImages && source.images.length > 0) {
       try {
-        source.images = await new MediaDownloader(this.app, this.http, this.settings.mediaFolder, this.signal)
-          .localize(source.sourceId, source.images);
+        source.images = source.sample
+          ? await new MediaDownloader(this.app, new SampleHttpGateway(), this.settings.mediaFolder, this.signal, true)
+            .localize(source.sourceId, source.images)
+          : await new MediaDownloader(this.app, this.http, this.settings.mediaFolder, this.signal)
+            .localize(source.sourceId, source.images);
       } catch (error) {
         this.assertActive();
         const reason = `图片本地化失败：${sanitizeDiagnostic(error)}`;
@@ -227,6 +243,7 @@ export class EvidenceImportService {
       aiState,
       preserveKnowledgeCard,
       preserveMediaState,
+      plannedPath: preview.plannedPath,
       ...(aiError ? { aiError } : {})
     } as const;
     this.assertActive();

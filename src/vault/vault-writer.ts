@@ -57,6 +57,13 @@ function frontmatterTags(value: unknown): string[] {
   return [];
 }
 
+/** An ISO time with its zone (`…Z`, `…+09:00`), the form 0.4.1 wrote. */
+const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+function keepTimeForm(next: Record<string, unknown>, current: Record<string, unknown>, key: string, iso: string): void {
+  if (typeof current[key] === "string" && ZONED_TIME.test(current[key])) next[key] = iso;
+}
+
 export class EvidenceVaultWriter {
   private readonly sourceIndex = new Map<string, TFile>();
   private sourceIndexPromise: Promise<void> | null = null;
@@ -96,21 +103,43 @@ export class EvidenceVaultWriter {
     };
   }
 
-  async plannedPath(title: string, sourceId: string): Promise<string> {
+  /**
+   * Where a new note for this post would be saved, found the same way the save finds it, so the preview names the real file.
+   * `reserved` holds paths already promised to earlier posts in the same preview.
+   */
+  async plannedPath(title: string, sourceId: string, reserved?: Set<string>): Promise<string> {
     const existing = await this.findBySourceId(sourceId);
     if (existing) return existing.path;
-    return joinVaultPath(this.settings.captureFolder, stableNoteFilename(title, sourceId));
+    const path = await this.availablePath(title, sourceId, reserved);
+    reserved?.add(path);
+    return path;
   }
 
-  private async availablePath(title: string, sourceId: string): Promise<string> {
+  private async availablePath(title: string, sourceId: string, reserved?: Set<string>): Promise<string> {
     const filename = stableNoteFilename(title, sourceId);
     const stem = filename.slice(0, -3);
+    const free = async (candidate: string) => !reserved?.has(candidate) && !await this.app.vault.adapter.exists(candidate);
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const suffix = attempt === 0 ? "" : `-${attempt + 1}`;
       const candidate = joinVaultPath(this.settings.captureFolder, `${stem}${suffix}.md`);
-      if (!await this.app.vault.adapter.exists(candidate)) return candidate;
+      if (await free(candidate)) return candidate;
     }
+    // A hundred notes share the title: the 0.4.1 form with the post ID is unique to this post.
+    const withId = joinVaultPath(this.settings.captureFolder, `${stem}--${safeFilename(sourceId, "source", 24)}.md`);
+    if (await free(withId)) return withId;
     throw new Error("无法为笔记分配安全文件名。");
+  }
+
+  /** The previewed path, when it is one of the names this post can get in the capture folder and nothing has taken it since. */
+  private async plannedPathIfFree(input: WriteNoteInput): Promise<string | undefined> {
+    const path = input.plannedPath;
+    if (!path) return undefined;
+    const stem = stableNoteFilename(input.source.title, input.source.sourceId).slice(0, -3);
+    const names = new Set([`${stem}.md`, `${stem}--${safeFilename(input.source.sourceId, "source", 24)}.md`]);
+    for (let n = 2; n <= 100; n += 1) names.add(`${stem}-${n}.md`);
+    const folder = joinVaultPath(this.settings.captureFolder);
+    if (!path.startsWith(`${folder}/`) || !names.has(path.slice(folder.length + 1))) return undefined;
+    return await this.app.vault.adapter.exists(path) ? undefined : path;
   }
 
   async writeNote(input: WriteNoteInput): Promise<WriteResult> {
@@ -138,6 +167,11 @@ export class EvidenceVaultWriter {
           const previousMediaState = frontmatter.media_status;
           const next = managedFrontmatter(input);
           const nextTags = frontmatterTags(next.tags);
+          // A source_title already in the note stays: 0.4.1 notes never had one, so it may be the user's own.
+          if (typeof frontmatter.source_title === "string" && frontmatter.source_title.trim()) delete next.source_title;
+          // Dates keep the form the note already uses, so a refresh never drops the time or the time zone.
+          keepTimeForm(next, frontmatter, "captured_at", input.source.capturedAt);
+          if (input.source.publishedAt) keepTimeForm(next, frontmatter, "published_at", input.source.publishedAt);
           Object.assign(frontmatter, next, { tags: [...new Set([...currentTags, ...nextTags])] });
           withCssClass(frontmatter, this.settings.noteCssClass);
           if (!input.source.publishedAt) delete frontmatter.published_at;
@@ -164,7 +198,7 @@ export class EvidenceVaultWriter {
       return { outcome: resultOutcome(input, "updated"), path: existing.path };
     }
 
-    const path = await this.availablePath(input.source.title, input.source.sourceId);
+    const path = await this.plannedPathIfFree(input) ?? await this.availablePath(input.source.title, input.source.sourceId);
     const file = await this.app.vault.create(path, renderNewNote(input, this.settings.noteCssClass));
     this.sourceIndex.set(input.source.sourceId.toLowerCase(), file);
     return { outcome: resultOutcome(input, "created"), path: file.path };

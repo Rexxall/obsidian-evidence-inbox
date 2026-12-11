@@ -51,7 +51,7 @@ describe("settings normalization", () => {
     expect(settings.reportFolder).toBe(DEFAULT_SETTINGS.reportFolder);
     expect(settings.aiEnabled).toBe(false);
     expect(settings.localizeImagesByDefault).toBe(true);
-    expect(settings.hasSeenOnboarding).toBe(false);
+    expect(settings).not.toHaveProperty("hasSeenOnboarding");
   });
 });
 

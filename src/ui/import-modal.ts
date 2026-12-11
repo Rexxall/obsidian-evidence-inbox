@@ -112,10 +112,7 @@ export class EvidenceImportModal extends Modal {
     void this.offerClipboard(detected, textarea);
     const foot = this.renderFoot(this.s.t("inputFoot"));
     const quickStart = foot.createEl("button", { text: this.s.t("guide") });
-    quickStart.addEventListener("click", () => {
-      this.close();
-      this.owner.openOnboarding();
-    });
+    quickStart.addEventListener("click", () => this.openGuide());
     const sample = foot.createEl("button", { text: this.s.t("sample") });
     sample.addEventListener("click", () => void this.loadPreview(true));
     const preview = foot.createEl("button", { text: this.s.t("preview"), cls: "mod-cta" });
@@ -125,6 +122,12 @@ export class EvidenceImportModal extends Modal {
   }
 
   private previewButton: HTMLButtonElement | null = null;
+
+  /** Opens the quick start in place of this window; what was pasted comes back when the import window reopens. */
+  openGuide(): void {
+    this.close();
+    this.owner.openOnboarding(this.inputText);
+  }
 
   /** One numbered slip per link: the ones Preview will read, and for the rest the reason, before anything is fetched. */
   private renderSlips(holder: HTMLElement): void {

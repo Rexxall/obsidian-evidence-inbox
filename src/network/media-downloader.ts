@@ -34,7 +34,9 @@ export class MediaDownloader {
     private readonly app: App,
     private readonly http: HttpGateway,
     private readonly mediaFolder: string,
-    private readonly signal?: AbortSignal
+    private readonly signal?: AbortSignal,
+    /** Leave a file already at the target path as it is: the sample's pictures never replace a file in the vault. */
+    private readonly keepExisting = false
   ) {}
 
   async localize(sourceId: string, images: RemoteImage[]): Promise<RemoteImage[]> {
@@ -51,6 +53,13 @@ export class MediaDownloader {
       if (!isAllowedMediaUrl(image.remoteUrl)) {
         localized.push({ ...image, downloadError: "图片地址不在允许的小红书媒体域名中。" });
         continue;
+      }
+      if (this.keepExisting) {
+        const kept = await this.existingPath(sourceId, index);
+        if (kept) {
+          localized.push({ remoteUrl: image.remoteUrl, localPath: kept });
+          continue;
+        }
       }
       try {
         const response = await this.http.getBinary(image.remoteUrl, 25_000, "xhs-media", this.signal);
@@ -81,6 +90,14 @@ export class MediaDownloader {
       }
     }
     return localized;
+  }
+
+  private async existingPath(sourceId: string, index: number): Promise<string | undefined> {
+    for (const extension of MEDIA_EXTENSIONS) {
+      const candidate = joinVaultPath(this.mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}.${extension}`);
+      if (await this.app.vault.adapter.exists(candidate)) return candidate;
+    }
+    return undefined;
   }
 }
 

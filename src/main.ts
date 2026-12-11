@@ -80,8 +80,8 @@ export default class EvidenceInboxPlugin extends Plugin {
     if (this.importModal === modal) this.importModal = null;
   }
 
-  openOnboarding(): void {
-    new EvidenceInboxOnboardingModal(this.app, this).open();
+  openOnboarding(draft = ""): void {
+    new EvidenceInboxOnboardingModal(this.app, this, draft).open();
   }
 
   /** AI is on and the chosen service has what it needs to be called. */

@@ -65,7 +65,7 @@ const W = {
   pillBatchDup: { zh: "批内重复，已排除", ja: "この中で重複、除外", en: "Repeated here, left out" },
   pillUpdate: { zh: "将安全更新", ja: "安全に更新", en: "Safe update" },
   pillSkip: { zh: "将跳过", ja: "スキップ", en: "Will skip" },
-  summaryOnlyNote: { zh: "这次只读到页面摘要，没有帖子数据（可能是登录、删除或错误页）；已存的笔记不会被改动，稍后再试。", ja: "今回はページの概要だけで投稿データがありません（ログイン・削除・エラーのページかもしれません）。保存済みのノートは変えません。時間をおいてお試しください。", en: "Only the page summary came back this time, without the post data (perhaps a sign-in, deleted or error page). The saved note will not be changed; try again later." },
+  summaryOnlyNote: { zh: "这次没读到帖子正文（可能是纯图帖、只有摘要，或登录、删除、错误页）；已存的笔记、原文和图片都不会改动。", ja: "今回は投稿の本文が取れません（画像だけの投稿、概要だけ、ログイン・削除・エラーのページなど）。保存済みのノート、本文、画像は変えません。", en: "No post text came back this time (a picture-only post, a summary only, or a sign-in, deleted or error page). The saved note, its text and pictures will not be changed." },
   pillConflict: { zh: "同源冲突，已保护", ja: "同じ投稿と衝突、保護", en: "Clash, kept safe" },
   pillNew: { zh: "新建", ja: "新規", en: "New" },
   importCancelled: { zh: "已取消；已经完成的条目不会回滚。", ja: "中止しました。終わった項目は元に戻しません。", en: "Cancelled; finished items are not rolled back." },
@@ -165,9 +165,9 @@ export class Strings {
   /** "可选 2 条 · 已排除重复/冲突 0 条 · 无法预览 1 条" as parts, so the numbers can be set in bold. */
   summary(selectable: number, excluded: number, failures: number, skipped = 0): Array<string | number> {
     const skip = (parts: Array<string | number>) => skipped ? parts : [];
-    if (this.lang === "zh") return ["可选 ", selectable, " 条 · 已排除重复/冲突 ", excluded, " 条 · ", ...skip(["只有摘要将跳过 ", skipped, " 条 · "]), "无法预览 ", failures, " 条"];
-    if (this.lang === "ja") return ["選べる ", selectable, " 件 · 重複・衝突で除外 ", excluded, " 件 · ", ...skip(["概要だけでスキップ ", skipped, " 件 · "]), "プレビュー不可 ", failures, " 件"];
-    return ["", selectable, " to choose · ", excluded, " left out as duplicates or clashes · ", ...skip(["", skipped, " will skip (summary only) · "]), failures, " could not be previewed"];
+    if (this.lang === "zh") return ["可选 ", selectable, " 条 · 已排除重复/冲突 ", excluded, " 条 · ", ...skip(["没读到正文将跳过 ", skipped, " 条 · "]), "无法预览 ", failures, " 条"];
+    if (this.lang === "ja") return ["選べる ", selectable, " 件 · 重複・衝突で除外 ", excluded, " 件 · ", ...skip(["本文なしでスキップ ", skipped, " 件 · "]), "プレビュー不可 ", failures, " 件"];
+    return ["", selectable, " to choose · ", excluded, " left out as duplicates or clashes · ", ...skip(["", skipped, " will skip (no post text) · "]), failures, " could not be previewed"];
   }
 
   /** Warnings in the results, joined once in the window's language; each keeps its own closing stop. */
@@ -276,7 +276,7 @@ const DIAGNOSTICS: Array<[RegExp, Say, Say]> = [
   [/^网络目标(?:不是公开地址|解析到非公开地址)，已停止请求。$/, () => "The address is not a public one; the request stopped.", () => "公開アドレスではないため、リクエストを止めました。"],
   [/^服务器返回了不受支持的压缩格式。$/, () => "The server answered in a compression format the plugin cannot read.", () => "サーバーが対応していない圧縮形式で返しました。"],
   [/^响应超过 (\d+) MB 限制。$/, (g) => `The answer is over the ${g[0] ?? ""} MB limit.`, (g) => `応答が ${g[0] ?? ""} MB の上限を超えています。`],
-  [/^这次只读到页面摘要，没有帖子数据（可能是登录、删除或错误页）；已存的原文没有改动，稍后再试。$/, () => "Only the page summary came back, without the post data (perhaps a sign-in, deleted or error page); the saved text was not changed. Try again later.", () => "ページの概要だけが返り、投稿データがありませんでした（ログイン・削除・エラーのページかもしれません）。保存済みの本文は変えていません。時間をおいてお試しください。"],
+  [/^这次没读到帖子正文（可能是纯图帖、只有摘要，或登录、删除、错误页）；已存的原文和图片没有改动。$/, () => "No post text came back this time (a picture-only post, a summary only, or a sign-in, deleted or error page); the saved text and pictures were not changed.", () => "今回は投稿の本文が取れませんでした（画像だけの投稿、概要だけ、ログイン・削除・エラーのページなど）。保存済みの本文と画像は変えていません。"],
   [/^重定向目标不在允许的小红书域名或路径中。$/, () => "The redirect led outside the allowed Xiaohongshu addresses.", () => "転送先が許可された小紅書のアドレスではありません。"],
   [/^收藏里失效的帖子无法再取回；如果你之前存过，库里的那篇不会被改动。$/, () => "A post that is gone cannot be fetched again; a copy you saved earlier stays as it is.", () => "消えた投稿はもう取得できません。以前保存したノートはそのまま残ります。"],
   [/^确认它是公开笔记而不是主页\/专辑，并在浏览器中检查链接仍可打开。$/, () => "Check that it is a public post, not a profile or board, and that the link still opens in a browser.", () => "プロフィールやボードではなく公開ノートであること、ブラウザでリンクが開けることを確認してください。"],

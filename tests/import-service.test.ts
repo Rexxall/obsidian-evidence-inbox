@@ -1207,3 +1207,55 @@ describe("0.5.0 regressions, fourth review", () => {
     expect(binaryFiles.get(picture)!.byteLength).toBe(5);
   });
 });
+
+describe("0.5.0 regressions, sixth review", () => {
+  const realPictures = [1, 2, 3].map((n) => ({ urlDefault: `https://sns-webpic-qc.xhscdn.com/202412071234/0a1b2c3d4e5f60718293a4b5c6d7e8f9/1040g2sg31b8kq7r${n}abc0g5p9dl0d4!nd_dft_wlteh_webp_3` }));
+  const statePage = (id: string, note: Record<string, unknown>, head = "<title>小红书</title>", body = "") => [
+    `<html><head>${head}<meta property="og:url" content="https://www.xiaohongshu.com/explore/${id}"></head><body>${body}`,
+    `<script>window.__INITIAL_STATE__=${JSON.stringify({ note: { noteDetailMap: { [id]: { note } } } })};</script>`,
+    "</body></html>"
+  ].join("");
+  const archive = async (app: App, id: string) => {
+    const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(), null)
+      .importPreviews([preview(source(id, true))], { template: "raw", localizeImages: true, generateWithAi: false });
+    return first.results[0]!.path!;
+  };
+
+  for (const [name, note, head, body] of [
+    ["a sign-in page with a video string", { noteId: "ID", title: "", desc: "", type: "video", video: { media: { video: { bizId: "0", codec: "h264" } } } },
+      '<title>请登录后继续浏览 - 小红书</title><meta property="og:description" content="登录后即可查看完整笔记">', '<div class="captcha"></div>'],
+    ["a deleted page with a placeholder picture", { noteId: "ID", title: "该笔记已删除", desc: "作者已删除这篇笔记", imageList: [{ urlDefault: "https://fe-static.xhscdn.com/deleted.png" }] },
+      "<title>该笔记已删除 - 小红书</title>", ""],
+    ["a skeleton with a real-looking picture and no words", { noteId: "ID", title: "", desc: "", imageList: realPictures.slice(0, 1) },
+      '<title>小红书</title><meta property="og:description" content="发现更多精彩内容">', ""],
+    ["a skeleton with a status-only video", { noteId: "ID", type: "video", video: { status: "deleted" } }, "<title>小红书</title>", ""]
+  ] as const) {
+    it(`never replaces saved text or pictures with ${name}`, async () => {
+      const { app, textFiles, binaryFiles } = fakeApp();
+      const id = "67abc1230000000012345677";
+      const path = await archive(app, id);
+      const before = textFiles.get(path);
+      const pictures = new Map(binaryFiles);
+      const html = statePage(id, { ...note, noteId: id }, head, body);
+      const service = new EvidenceImportService(app, normalizeSettings({}), new FixedPageHttp(html), null);
+      await service.importPreviews(await service.preview([`https://www.xiaohongshu.com/explore/${id}`]), { template: "raw", localizeImages: true, generateWithAi: false });
+      expect(textFiles.get(path)).toBe(before);
+      expect(new Map(binaryFiles)).toEqual(pictures);
+    });
+  }
+
+  it("saves every picture and the author of a picture-only post, and keeps them on refresh", async () => {
+    const { app, textFiles } = fakeApp();
+    const id = "67abc1230000000012345678";
+    const html = statePage(id, { noteId: id, title: "", desc: "", imageList: realPictures, user: { nickname: "摄影的人" }, time: 1764979200000, type: "normal" });
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FixedPageHttp(html), null);
+    const first = await service.importPreviews(await service.preview([`https://www.xiaohongshu.com/explore/${id}`]), { template: "raw", localizeImages: true, generateWithAi: false });
+    const path = first.results[0]!.path!;
+    const content = textFiles.get(path)!;
+    for (const n of [1, 2, 3]) expect(content).toContain(`${id}-0${n}.`);
+    expect(content).toContain("摄影的人");
+    const again = await service.importPreviews(await service.preview([`https://www.xiaohongshu.com/explore/${id}`]), { template: "raw", localizeImages: true, generateWithAi: false });
+    expect(again.results[0]?.outcome).not.toBe("failed");
+    for (const n of [1, 2, 3]) expect(textFiles.get(path)).toContain(`${id}-0${n}.`);
+  });
+});

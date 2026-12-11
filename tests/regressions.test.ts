@@ -330,7 +330,7 @@ describe("0.5.0 regressions, fifth review", () => {
     `<script>window.__INITIAL_STATE__=${JSON.stringify({ note: { noteDetailMap: { [ID]: { note: { id: ID, ...note } } } } })};</script>`,
     "</body></html>"
   ].join("");
-  const images = [1, 2, 3].map((n) => ({ urlDefault: `https://sns-webpic-qc.xhscdn.com/p${n}.jpg` }));
+  const images = [1, 2, 3].map((n) => ({ urlDefault: `https://sns-webpic-qc.xhscdn.com/202412071234/0a1b2c3d4e5f60718293a4b5c6d7e8f9/1040g2sg31b8kq7r${n}abc0g5p9dl0d4!nd_dft_wlteh_webp_3` }));
   const parse = (html: string) => parseXhsPage(html, { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` });
 
   it("keeps every picture, the author and the time of a post with pictures and no words", () => {
@@ -342,7 +342,7 @@ describe("0.5.0 regressions, fifth review", () => {
   });
 
   it("keeps a video post with no words", () => {
-    const parsed = parse(statePage({ title: "", desc: "", type: "video", video: { consumer: { originVideoKey: "pre_post/abc" } }, user: { nickname: "拍视频的人" } }));
+    const parsed = parse(statePage({ title: "", desc: "", type: "video", video: { consumer: { originVideoKey: "pre_post/1040g2t031b8kq7r" }, media: { stream: { h264: [{ masterUrl: "https://sns-video-qc.xhscdn.com/stream/110/258/01e7a1b2c3d4e5f6_258.mp4" }] } } }, user: { nickname: "拍视频的人" } }));
     expect(parsed.extractionMethod).toBe("initial_state");
     expect(parsed.sourceKind).toBe("video");
   });
@@ -367,5 +367,44 @@ describe("0.5.0 regressions, fifth review", () => {
     expect(new Strings("zh").t("conflictNote")).toContain("另有引用的标记");
     expect(new Strings("en").t("conflictNote")).toContain("quoted");
     expect(new Strings("en").summary(1, 0, 0, 2).join("")).toContain("2 will skip");
+  });
+});
+
+describe("0.5.0 regressions, sixth review, without a vault", () => {
+  const page = (note: Record<string, unknown>, head: string, body = "") => [
+    `<html><head>${head}<meta property="og:url" content="https://www.xiaohongshu.com/explore/${ID}"></head><body>${body}`,
+    `<script>window.__INITIAL_STATE__=${JSON.stringify({ note: { noteDetailMap: { [ID]: { note } } } })};</script>`,
+    "</body></html>"
+  ].join("");
+  const parse = (html: string) => {
+    try {
+      return parseXhsPage(html, { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` });
+    } catch {
+      return null;
+    }
+  };
+
+  it("does not take a video object of placeholder strings for a video", () => {
+    for (const video of [
+      { media: { video: { bizId: "0", codec: "h264" }, stream: { h264: [] } } },
+      { videoId: "0" },
+      { status: "deleted" },
+      { error: "need_login" },
+      { consumer: { originVideoKey: "pre_post/abc" } }
+    ]) {
+      const parsed = parse(page({ noteId: ID, title: "", desc: "", type: "video", video }, "<title>小红书</title>"));
+      expect(parsed?.extractionMethod ?? "refused", JSON.stringify(video)).not.toBe("initial_state");
+    }
+  });
+
+  it("does not let a placeholder picture overrule a deleted or sign-in notice", () => {
+    for (const [head, note, body] of [
+      ["<title>该笔记已删除 - 小红书</title>", { noteId: ID, title: "该笔记已删除", desc: "作者已删除这篇笔记", imageList: [{ urlDefault: "https://fe-static.xhscdn.com/deleted.png" }] }, ""],
+      ["<title>请登录后继续浏览 - 小红书</title><meta property=\"og:description\" content=\"登录后即可查看完整笔记\">", { noteId: ID, imageList: [{ urlDefault: "https://sns-webpic-qc.xhscdn.com/default-cover.jpg" }] }, ""],
+      ["<title>安全验证 - 小红书</title>", { noteId: ID, imageList: [{ urlDefault: "https://www.xiaohongshu.com/website-login/captcha" }] }, '<div class="captcha"></div>']
+    ] as const) {
+      const parsed = parse(page(note, head, body));
+      expect(parsed?.extractionMethod ?? "refused", head).not.toBe("initial_state");
+    }
   });
 });

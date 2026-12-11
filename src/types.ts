@@ -26,6 +26,8 @@ export interface EvidenceSource {
   extractionMethod: "initial_state" | "open_graph";
   /** The bundled made-up post; written as `sample: true` so it is easy to find and delete. */
   sample?: boolean;
+  /** The body came from the page's post data (not its summary). Absent means it did, for sources built in code. */
+  bodyFromState?: boolean;
 }
 
 export interface KnowledgeClaim {

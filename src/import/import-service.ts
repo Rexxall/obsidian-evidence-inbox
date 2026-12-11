@@ -12,7 +12,7 @@ import type { EvidenceInboxSettings } from "../settings";
 import { aiIsConfigured } from "../settings";
 import { createPlaceholderCard } from "../core/knowledge-templates";
 import { PLATFORM_BLOCK_MESSAGE, sanitizeDiagnostic, stripUrlSecrets } from "../core/security";
-import { UnsupportedXhsPageError } from "../core/xhs-parser";
+import { UnsupportedXhsPageError, isRealText } from "../core/xhs-parser";
 import { AiKnowledgeClient, type KnowledgeAi } from "../network/ai-client";
 import { describeAiError } from "../ai/lang";
 import type { HttpGateway } from "../network/http";
@@ -64,6 +64,15 @@ function recoveryFor(error: unknown): string {
   if (message.includes("http 403") || message.includes("http 429")) return "稍后重试；插件不会尝试绕过平台限制。";
   if (message.includes("超时") || message.includes("network")) return "检查网络后重试该条链接。";
   return "打开原链接确认公开可见；若仍失败，请保留错误说明用于兼容性修复。";
+}
+
+/**
+ * The one rule for replacing a saved post's text: the new text is real words from the page's post data. Anything else
+ * (a summary-only page, a picture-only post, a sign-in, deleted or error page, whatever media it carries) leaves the
+ * saved note, its text and its pictures as they are.
+ */
+export function canReplaceSavedText(source: EvidenceSource): boolean {
+  return source.extractionMethod === "initial_state" && source.bodyFromState !== false && isRealText(source.body);
 }
 
 /** Vault paths the note's source region embeds with `![[…]]`; what the user embeds elsewhere does not count. */
@@ -169,7 +178,7 @@ export class EvidenceImportService {
           source,
           plannedPath,
           ...(existing ? { duplicatePath: existing.file.path, duplicateManaged: existing.managed } : {}),
-          ...(existing?.managed && source.extractionMethod !== "initial_state" ? { summaryOnly: true } : {})
+          ...(existing?.managed && !canReplaceSavedText(source) ? { summaryOnly: true } : {})
         };
       } catch (error) {
         this.assertActive();
@@ -221,14 +230,14 @@ export class EvidenceImportService {
     }
     // A page with only Open Graph data (no post data) may be a sign-in, deleted or error page, whatever it says:
     // it can start a new note, but never replaces the text of one already saved.
-    if (existing?.managed && source.extractionMethod !== "initial_state") {
+    if (existing?.managed && !canReplaceSavedText(source)) {
       return {
         outcome: "skipped",
         sourceId: source.sourceId,
         title: source.title,
         displayUrl: source.canonicalUrl,
         path: existing.file.path,
-        reason: "这次只读到页面摘要，没有帖子数据（可能是登录、删除或错误页）；已存的原文没有改动，稍后再试。",
+        reason: "这次没读到帖子正文（可能是纯图帖、只有摘要，或登录、删除、错误页）；已存的原文和图片没有改动。",
         warnings: []
       };
     }

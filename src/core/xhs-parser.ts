@@ -140,34 +140,53 @@ function selectNote(state: JsonRecord | null, requestedNoteId: string | null): {
   if (!id) return null;
   const detail = asRecord(detailMap[id]);
   const note = asRecord(detail?.note) ?? detail;
-  // An empty detail (`{}`) is not a post: error shells can carry one next to a notice.
-  return note && hasNoteContent(note) ? { id, note } : null;
+  return note ? { id, note } : null;
 }
+
+/** Real words: not blank, and not a whole deleted, sign-in or check notice. */
+export function isRealText(value: unknown): boolean {
+  const text = typeof value === "string" ? value.trim() : "";
+  return Boolean(text) && !isNoticeText(text, DELETED_NOTICE) && !isNoticeText(text, CHALLENGE_NOTICE);
+}
+
+const PLACEHOLDER_MEDIA = /default|placeholder|deleted|error|login|captcha|verify|avatar|404|blank|empty/i;
 
 /**
- * Post data: an allowed picture, a video, or real words. Words count when they are not blank and, for a post with no
- * picture or video, not a whole deleted, sign-in or check notice. IDs, a type, empty users, image records without an
- * allowed address: error shells carry those too, so on their own they are not a post.
+ * An address that looks like a real picture or video file of a post: on the Xiaohongshu media CDN (not the site, not
+ * the front-end static host), with a long file name the way post media has, and no placeholder words in its path.
  */
-function hasNoteContent(note: JsonRecord): boolean {
-  const hasPicture = asArray(note.imageList ?? note.images).some((item) => {
+function isPostMediaUrl(value: unknown): boolean {
+  const text = asString(value);
+  if (!text || !isAllowedMediaUrl(text)) return false;
+  try {
+    const url = new URL(text);
+    const host = url.hostname.toLowerCase();
+    if (!host.endsWith(".xhscdn.com") || host.startsWith("fe-")) return false;
+    const last = url.pathname.split("/").filter(Boolean).pop() ?? "";
+    return last.length >= 16 && !PLACEHOLDER_MEDIA.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function hasPostPicture(note: JsonRecord): boolean {
+  return asArray(note.imageList ?? note.images).some((item) => {
     const record = asRecord(item);
-    return Boolean(record ? imageUrlFromRecord(record) : isAllowedMediaUrl(asString(item)) && asString(item));
-  });
-  if (hasPicture || hasVideo(note.video)) return true;
-  return [note.title, note.displayTitle, note.desc, note.content].some((value) => {
-    const text = typeof value === "string" ? value.trim() : "";
-    return Boolean(text) && !isNoticeText(text, DELETED_NOTICE) && !isNoticeText(text, CHALLENGE_NOTICE);
+    if (!record) return isPostMediaUrl(item);
+    const infoUrls = asArray(record.infoList).map((info) => asRecord(info)).flatMap((info) => [info?.url, info?.urlDefault, info?.urlPre]);
+    return [record.urlDefault, record.urlPre, record.url, record.originUrl, ...infoUrls].some(isPostMediaUrl);
   });
 }
 
-/** A video record with at least one non-empty value somewhere inside (a key, a stream address). */
-function hasVideo(value: unknown, depth = 0): boolean {
-  if (depth > 6) return false;
-  if (typeof value === "string") return value.trim().length > 0;
-  if (Array.isArray(value)) return value.some((item) => hasVideo(item, depth + 1));
-  const record = asRecord(value);
-  return record ? Object.values(record).some((item) => hasVideo(item, depth + 1)) : false;
+/** A video post: `type: "video"` and a stream (`media.stream.<codec>[].masterUrl` or `backupUrls`) on the media CDN. */
+function hasPostVideo(note: JsonRecord): boolean {
+  if (asString(note.type).toLowerCase() !== "video") return false;
+  const stream = asRecord(asRecord(asRecord(note.video)?.media)?.stream);
+  if (!stream) return false;
+  return Object.values(stream).some((codec) => asArray(codec).some((entry) => {
+    const record = asRecord(entry);
+    return Boolean(record) && [record!.masterUrl, ...asArray(record!.backupUrls)].some(isPostMediaUrl);
+  }));
 }
 
 function extractAuthor(note: JsonRecord): string {
@@ -246,6 +265,8 @@ export interface ParseXhsPageOptions {
 }
 
 const DELETED_NOTICE = /^(?:抱歉[，,]?\s*)?(?:(?:作者|用户)?已删除(?:这篇|该|此)?(?:笔记|内容|帖子)|(?:这篇|该|此|当前)?(?:笔记|内容|页面|帖子)(?:已被?(?:作者)?删除|不存在|已失效|已下架|无法(?:浏览|查看|访问)|暂时无法(?:浏览|查看)|仅作者可见))$/i;
+/** Short words a real post can be titled with ("404", "登录"): a notice only when the page has nothing else. */
+const WEAK_NOTICE = /^(?:verify|verification|(?:page )?not found|404|登录)$/i;
 const CHALLENGE_NOTICE = /^(?:captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|登录|请(?:先)?登录(?:后(?:继续)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)?|登录后(?:即可)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)$/i;
 
 /** True when the whole text, without the site name and closing punctuation, is a platform notice. */
@@ -270,7 +291,19 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const requestedNoteId = extractNoteIdFromUrl(options.requestedUrl);
   const metadataNoteId = extractNoteIdFromUrl(getMetaContent(html, "og:url"));
   const state = extractInitialState(html);
-  const selected = selectNote(state, requestedNoteId);
+  const candidate = selectNote(state, requestedNoteId);
+  // The page says it is a deleted, sign-in or check page: in its title, summary, the note's own words, or its markup.
+  const pageNotice = [getHtmlTitle(html), getMetaContent(html, "og:title"), getMetaContent(html, "og:description"),
+    asString(candidate?.note.title), asString(candidate?.note.desc)]
+    .some((text) => isNoticeText(text, DELETED_NOTICE) || isNoticeText(text, CHALLENGE_NOTICE) && !isNoticeText(text, WEAK_NOTICE))
+    || /(?:id|class)=["'][^"']*(?:captcha|verify|error-page)[^"']*["']/i.test(html);
+  // Post data: real words, or real post media on a page that does not say it is a notice. Media fields alone never
+  // outweigh such a page; IDs, a type, empty users or placeholder addresses are what error shells carry too.
+  const candidateNote = candidate?.note ?? {};
+  const selected = candidate && (
+    [candidateNote.title, candidateNote.displayTitle, candidateNote.desc, candidateNote.content].some(isRealText) ||
+    (hasPostPicture(candidateNote) || hasPostVideo(candidateNote)) && !pageNotice
+  ) ? candidate : null;
   // A deleted or private post comes back as an error shell: say so, instead of a generic parsing failure.
   // The shell may still name the post in og:url, so its title or summary is read as a whole notice; a post that only
   // talks about deletion (《如何恢复已删除的照片》) is not one.
@@ -305,9 +338,8 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const title = cleanText(
     asString(note.title ?? note.displayTitle) || getMetaContent(html, "og:title") || getHtmlTitle(html)
   ) || "未命名小红书笔记";
-  const body = cleanText(
-    asString(note.desc ?? note.content) || getMetaContent(html, "og:description") || getMetaContent(html, "description")
-  );
+  const stateBody = cleanText(asString(note.desc ?? note.content));
+  const body = stateBody || cleanText(getMetaContent(html, "og:description") || getMetaContent(html, "description"));
   const author = extractAuthor(note) || getMetaContent(html, "author") || "未知作者";
   const images = extractImages(note, html);
   // The title is read as a whole notice ("安全验证 - 小红书"), so a post titled 《网页显示页面不存在时怎么办》 is not one.
@@ -340,6 +372,8 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
     images,
     capturedAt: options.capturedAt ?? new Date().toISOString(),
     warnings,
-    extractionMethod: selected ? "initial_state" : "open_graph"
+    extractionMethod: selected ? "initial_state" : "open_graph",
+    // Only text from the post data may replace a saved post's text on refresh; a summary fallback never does.
+    bodyFromState: Boolean(selected && stateBody)
   };
 }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Antigravity (agy) on this computer, safer:** only agy's own cleanup command removes the conversation a request made, so the plans and other files agy keeps are no longer deleted; pressing Cancel while that cleanup runs now cancels; and a run that stops early (an error exit, or no final answer) is reported as a failure instead of being used as a complete answer. Picking a listed model also closes the box of a model typed earlier, so typing there can no longer change it.
 - **The import window speaks your Obsidian language.** In English or Japanese Obsidian, the import window, the quick start, the ribbon tooltip and the two commands are now in English or Japanese instead of Chinese. Chinese Obsidian looks the same as before. Settings, saved notes and the import report stay in Chinese, and the README says so.
 - **The preview names the whole folder.** *Saves to* now shows the full path from the vault root (`Evidence Inbox/小红书/`), not only the last folder.
 - **The sample note has no dead link.** The made-up sample used to link to a post that does not exist; its source line now says it is a sample with no post to open, and it has no `source_url`. Real posts keep both.

@@ -163,7 +163,7 @@ describe("window language, second review", () => {
   it("names the commands in English in the English README, and keeps patch fixes out of 0.5.0", () => {
     const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
     const english = readme.slice(0, readme.indexOf("\n## ", readme.indexOf("## Install") + 1));
-    // 0.5.0 shows the Chinese names; from the next version they follow the window language. Both are named.
+    // 0.5.0 shows the Chinese names; from 0.6.0 they follow the window language. Both are named.
     const quickStart = english.split("\n").find((line) => line.startsWith("Nothing opens on its own")) ?? "";
     expect(quickStart).toContain("使用说明");
     expect(quickStart).toContain("Open the quick start guide");

@@ -47,10 +47,10 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 1. Download `main.js`, `manifest.json` and `styles.css` (or the zip) from the latest release.
 2. Put them into `<your vault>/.obsidian/plugins/evidence-inbox/`.
 3. **Settings → Community plugins**, reload, enable **Evidence Inbox**. Requires Obsidian desktop 1.13.0 or later.
-4. Click the inbox icon in the ribbon, or run the import command: **导入小红书公开链接** in 0.5.0, **Import public Xiaohongshu links** in English Obsidian from the next version.
-5. No link at hand? Press the sample button (**用示例试试** in 0.5.0, **Try the sample** in English Obsidian from the next version) in the import window or the quick start to preview a made-up post offline. A saved sample is marked `sample: true` and has no link, since there is no real post behind it.
+4. Click the inbox icon in the ribbon, or run the import command: **Import public Xiaohongshu links** in English Obsidian (**导入小红书公开链接** in Chinese Obsidian, and in every language up to 0.5.0).
+5. No link at hand? Press the sample button (**Try the sample** in English Obsidian; **用示例试试** in Chinese Obsidian and up to 0.5.0) in the import window or the quick start to preview a made-up post offline. A saved sample is marked `sample: true` and has no link, since there is no real post behind it.
 
-Nothing opens on its own at startup. The quick start opens from a button in the import window, a command, or the first row in settings. In 0.5.0 the button and command are in Chinese: **使用说明** and **打开快速开始说明**. From the next version they follow Obsidian's language: **How it works** and **Open the quick start guide** in English.
+Nothing opens on its own at startup. The quick start opens from a button in the import window, a command, or the first row in settings. From 0.6.0 they follow Obsidian's language: **How it works** and **Open the quick start guide** in English. Up to 0.5.0 they are in Chinese only: **使用说明** and **打开快速开始说明**.
 
 ## Use it from your AI agent
 
@@ -94,9 +94,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
 ## Changelog
 
-**Next version (not released yet)**
+**0.6.0**
 
-- Refreshing a note keeps what it already has: a `source_title` you wrote, ISO dates in full, and a 0.4.1 note's `# title` heading. Post text keeps its indentation, and the sample never replaces a file or goes online. See *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
+- The import window, the quick start, the ribbon and the commands follow Obsidian's language (English, Japanese or Chinese).
+- Refreshing a note keeps what it already has: a `source_title` you wrote, ISO dates in full, and a 0.4.1 note's `# title` heading. Post text keeps its indentation, and the sample never replaces a file or goes online. See *0.6.0* in [CHANGELOG.md](CHANGELOG.md).
 
 **0.5.0**
 
@@ -142,7 +143,7 @@ Full notes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-`0.5.0 beta`. 104 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
+`0.6.0 beta`. 194 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
 
 ## License
 
@@ -255,11 +256,11 @@ source_tags: ["来源原始标签"]
 
 “只显示来源属性”开着时，`source_title` 及以下这些插件自用的属性在属性栏里收起，文件里照常保留。
 
-### 笔记格式变化（下一版）
+### 笔记格式变化（0.5.0 起）
 
-从下一版起新存的笔记换了格式；**已有的笔记不改名、不重排属性、不改写**。再次导入同一篇时，只刷新来源区和属性的值，文件名、属性顺序、知识卡和“我的笔记”都不动。
+从 0.5.0 起新存的笔记换了格式；**已有的笔记不改名、不重排属性、不改写**。再次导入同一篇时，只刷新来源区和属性的值，文件名、属性顺序、知识卡和“我的笔记”都不动。
 
-| | 0.4.1 及以前 | 下一版起 |
+| | 0.4.1 及以前 | 0.5.0 起 |
 | --- | --- | --- |
 | 文件名 | `<标题>--<24 位 ID>.md` | `<标题>.md`，同名不同帖加 `-2`；去重仍按 `evidence_source_id` |
 | 属性顺序 | 插件自用的在前 | 人看的在前（见上） |
@@ -267,7 +268,7 @@ source_tags: ["来源原始标签"]
 | 新增属性 | 无 | `source_title`：帖子原标题（文件名可能被截短或带 `-2`） |
 | 新库默认知识卡 | 创作者洞察卡 | 仅原始归档；已有设置的库保持原来的选择 |
 
-用 Dataview 或 Bases 查这些笔记的：属性名没变，查询照常能用。按 `captured_at`、`published_at` 排序或筛选时，新旧两种日期写法混在一起，请当日期比较（Dataview 用 `date(captured_at)`，Bases 把属性类型设为日期），不要当文本比较（0.5.0 之后的下一版起，旧笔记重新导入时日期按原来的 ISO UTC 写法完整保留，已有的 `source_title` 也不再被改写；0.5.0 本身会把它们改写）；靠文件名里 `--<ID>` 找笔记的，改用 `evidence_source_id`。Obsidian 按最先见到的值决定属性类型，库里有旧笔记时，属性栏可能仍把 `captured_at` 显示成文本；想要日期选择器的，在属性名上右键把类型改成“日期和时间”。
+用 Dataview 或 Bases 查这些笔记的：属性名没变，查询照常能用。按 `captured_at`、`published_at` 排序或筛选时，新旧两种日期写法混在一起，请当日期比较（Dataview 用 `date(captured_at)`，Bases 把属性类型设为日期），不要当文本比较（0.6.0 起，旧笔记重新导入时日期按原来的 ISO UTC 写法完整保留，已有的 `source_title` 也不再被改写；0.5.0 会把它们改写）；靠文件名里 `--<ID>` 找笔记的，改用 `evidence_source_id`。Obsidian 按最先见到的值决定属性类型，库里有旧笔记时，属性栏可能仍把 `captured_at` 显示成文本；想要日期选择器的，在属性名上右键把类型改成“日期和时间”。
 
 正文分成三个边界：
 
@@ -357,7 +358,7 @@ pnpm run build
 
 - 1〜10 件をまとめて貼り、保存前にプレビューで確認します。貼ったリンクごとに、取り込めるか・取り込めない理由がすぐ表示されます。
 - ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク・保存日時）を置きます。
-- **次の版からノートの形式が変わります**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** 0.5.0 の次の版からは、更新しても既存ノートの ISO 形式の日付と `source_title` はそのまま残ります。 Dataview や Bases では、日付を文字列ではなく日付として比べてください。
+- **0.5.0 からノートの形式が変わりました**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** 0.6.0 からは、更新しても既存ノートの ISO 形式の日付と `source_title` はそのまま残ります。 Dataview や Bases では、日付を文字列ではなく日付として比べてください。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
 - 手元にリンクがなくても、取り込み画面かクイックスタートの「サンプルで試す」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。クイックスタートは取り込み画面の「使い方」、コマンド「クイックスタートを開く」、設定の最初の行から開けます。
 - 取り込み画面、クイックスタート、リボン、コマンドは Obsidian の言語（日本語・中国語・英語）に合わせて表示します。設定、保存されるノート、取り込みレポートは中国語です。

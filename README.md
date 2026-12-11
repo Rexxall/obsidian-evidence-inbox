@@ -47,10 +47,10 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 1. Download `main.js`, `manifest.json` and `styles.css` (or the zip) from the latest release.
 2. Put them into `<your vault>/.obsidian/plugins/evidence-inbox/`.
 3. **Settings → Community plugins**, reload, enable **Evidence Inbox**. Requires Obsidian desktop 1.13.0 or later.
-4. Click the inbox icon in the ribbon, or run **Import public Xiaohongshu links**.
-5. No link at hand? Press **Try the sample** in the import window or the quick start to preview a made-up post offline. A saved sample is marked `sample: true` and has no link, since there is no real post behind it.
+4. Click the inbox icon in the ribbon, or run the import command: **导入小红书公开链接** in 0.5.0, **Import public Xiaohongshu links** in English Obsidian from the next version.
+5. No link at hand? Press the sample button (**用示例试试** in 0.5.0, **Try the sample** in English Obsidian from the next version) in the import window or the quick start to preview a made-up post offline. A saved sample is marked `sample: true` and has no link, since there is no real post behind it.
 
-Nothing opens on its own at startup. The quick start opens from **How it works** in the import window, the command **Open the quick start guide**, or the first row in settings.
+Nothing opens on its own at startup. The quick start opens from a button in the import window, a command, or the first row in settings. In 0.5.0 the button and command are in Chinese: **使用说明** and **打开快速开始说明**. From the next version they follow Obsidian's language: **How it works** and **Open the quick start guide** in English.
 
 ## Use it from your AI agent
 

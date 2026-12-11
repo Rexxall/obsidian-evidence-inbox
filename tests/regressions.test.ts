@@ -408,3 +408,39 @@ describe("0.5.0 regressions, sixth review, without a vault", () => {
     }
   });
 });
+
+describe("0.5.0 regressions, seventh review", () => {
+  const page = (note: Record<string, unknown>, body = "") => [
+    `<html><head><title>小红书</title></head><body>${body}`,
+    `<script>window.__INITIAL_STATE__=${JSON.stringify({ note: { noteDetailMap: { [ID]: { note: { id: ID, title: "", desc: "", user: { nickname: "作者" }, ...note } } } } })};</script>`,
+    "</body></html>"
+  ].join("");
+  const parse = (html: string) => parseXhsPage(html, { requestedUrl: `https://www.xiaohongshu.com/explore/${ID}` });
+
+  it("does not take 404 inside a CDN timestamp for a placeholder", () => {
+    const url = "https://sns-webpic-qc.xhscdn.com/20241207140405/0a1b2c3d4e5f60718293a4b5c6d7e8f9/1040g2sg31b8kq7rabc0g5p9dl0d4!nd_dft_wlteh_webp_3";
+    expect(parse(page({ imageList: [{ urlDefault: url }] })).extractionMethod).toBe("initial_state");
+  });
+
+  it("reads a video stream served over http from the media CDN", () => {
+    const video = { media: { stream: { h264: [{ masterUrl: "http://sns-video-bd.xhscdn.com/stream/110/258/01e7a1b2c3d4e5f6_258.mp4" }] } } };
+    expect(parse(page({ type: "video", video })).extractionMethod).toBe("initial_state");
+  });
+
+  it("is not put off by an icon class that mentions verify or captcha", () => {
+    const url = "https://sns-webpic-qc.xhscdn.com/202412071234/0a1b2c3d4e5f60718293a4b5c6d7e8f9/1040g2sg31b8kq7rabc0g5p9dl0d4!nd_dft_wlteh_webp_3";
+    expect(parse(page({ imageList: [{ urlDefault: url }] }, '<i class="verify-icon"></i><span id="captcha-hint-badge"></span>')).extractionMethod).toBe("initial_state");
+  });
+
+  it("still refuses a placeholder file and a whole error page", () => {
+    const placeholder = "https://sns-webpic-qc.xhscdn.com/static/images/default-cover-placeholder.png";
+    const refusedOrSummary = (html: string) => {
+      try { return parse(html).extractionMethod; } catch { return "refused"; }
+    };
+    expect(refusedOrSummary(page({ imageList: [{ urlDefault: placeholder }] }))).not.toBe("initial_state");
+    const real = "https://sns-webpic-qc.xhscdn.com/202412071234/0a1b2c3d4e5f60718293a4b5c6d7e8f9/1040g2sg31b8kq7rabc0g5p9dl0d4!nd_dft_wlteh_webp_3";
+    expect(refusedOrSummary(page({ imageList: [{ urlDefault: real }] }, '<div class="error-page"></div>'))).not.toBe("initial_state");
+    const withCode = page({ imageList: [{ urlDefault: real }] }).replace('{"note":{"noteDetailMap"', '{"errorCode":-510001,"note":{"noteDetailMap"');
+    expect(refusedOrSummary(withCode)).not.toBe("initial_state");
+  });
+});

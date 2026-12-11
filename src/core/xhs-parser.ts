@@ -149,24 +149,43 @@ export function isRealText(value: unknown): boolean {
   return Boolean(text) && !isNoticeText(text, DELETED_NOTICE) && !isNoticeText(text, CHALLENGE_NOTICE);
 }
 
-const PLACEHOLDER_MEDIA = /default|placeholder|deleted|error|login|captcha|verify|avatar|404|blank|empty/i;
+/** Names placeholder and error pictures go by; a file is one when a whole word of its name is one of these. */
+const PLACEHOLDER_WORDS = new Set(["default", "placeholder", "deleted", "error", "login", "captcha", "verify", "avatar", "404", "blank", "empty"]);
 
 /**
  * An address that looks like a real picture or video file of a post: on the Xiaohongshu media CDN (not the site, not
- * the front-end static host), with a long file name the way post media has, and no placeholder words in its path.
+ * the front-end static host), with a long file name the way post media has, and no placeholder word in that name.
+ * Only the file name is read, word by word, so a date folder such as `20241207140405` is never taken for "404".
+ * `allowHttp` is for telling a video post apart only; nothing is downloaded from such an address.
  */
-function isPostMediaUrl(value: unknown): boolean {
-  const text = asString(value);
+function isPostMediaUrl(value: unknown, allowHttp = false): boolean {
+  let text = asString(value);
+  if (allowHttp && /^http:\/\//i.test(text)) text = text.replace(/^http:/i, "https:");
   if (!text || !isAllowedMediaUrl(text)) return false;
   try {
     const url = new URL(text);
     const host = url.hostname.toLowerCase();
     if (!host.endsWith(".xhscdn.com") || host.startsWith("fe-")) return false;
     const last = url.pathname.split("/").filter(Boolean).pop() ?? "";
-    return last.length >= 16 && !PLACEHOLDER_MEDIA.test(url.pathname);
+    const name = last.split("!")[0]!.replace(/\.[a-z0-9]{2,5}$/i, "");
+    return last.length >= 16 && !name.toLowerCase().split(/[^a-z0-9]+/).some((word) => PLACEHOLDER_WORDS.has(word));
   } catch {
     return false;
   }
+}
+
+const ERROR_PAGE_TOKENS = new Set(["error-page", "errorpage", "error-container", "page-404", "not-found", "notfound", "captcha", "captcha-container", "verify-page", "verify-container", "login-page", "login-container"]);
+
+/**
+ * Whole-page signs of an error, sign-in or check page: an element whose id or one whole class name is such a page's
+ * container (`error-page`, `captcha-container`…; `verify-icon` is not one), or a non-zero error code in the page data.
+ */
+function hasErrorPageStructure(html: string, state: JsonRecord | null): boolean {
+  for (const match of html.matchAll(/\b(?:id|class)\s*=\s*["']([^"']*)["']/gi)) {
+    if (match[1]!.toLowerCase().split(/\s+/).some((token) => ERROR_PAGE_TOKENS.has(token))) return true;
+  }
+  const codes = [state?.errorCode, state?.error_code, asRecord(state?.note)?.errorCode, asRecord(state?.note)?.error_code];
+  return codes.some((code) => (typeof code === "number" || typeof code === "string") && !["", "0"].includes(String(code).trim()));
 }
 
 function hasPostPicture(note: JsonRecord): boolean {
@@ -174,7 +193,7 @@ function hasPostPicture(note: JsonRecord): boolean {
     const record = asRecord(item);
     if (!record) return isPostMediaUrl(item);
     const infoUrls = asArray(record.infoList).map((info) => asRecord(info)).flatMap((info) => [info?.url, info?.urlDefault, info?.urlPre]);
-    return [record.urlDefault, record.urlPre, record.url, record.originUrl, ...infoUrls].some(isPostMediaUrl);
+    return [record.urlDefault, record.urlPre, record.url, record.originUrl, ...infoUrls].some((url) => isPostMediaUrl(url));
   });
 }
 
@@ -185,7 +204,7 @@ function hasPostVideo(note: JsonRecord): boolean {
   if (!stream) return false;
   return Object.values(stream).some((codec) => asArray(codec).some((entry) => {
     const record = asRecord(entry);
-    return Boolean(record) && [record!.masterUrl, ...asArray(record!.backupUrls)].some(isPostMediaUrl);
+    return Boolean(record) && [record!.masterUrl, ...asArray(record!.backupUrls)].some((url) => isPostMediaUrl(url, true));
   }));
 }
 
@@ -296,7 +315,7 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const pageNotice = [getHtmlTitle(html), getMetaContent(html, "og:title"), getMetaContent(html, "og:description"),
     asString(candidate?.note.title), asString(candidate?.note.desc)]
     .some((text) => isNoticeText(text, DELETED_NOTICE) || isNoticeText(text, CHALLENGE_NOTICE) && !isNoticeText(text, WEAK_NOTICE))
-    || /(?:id|class)=["'][^"']*(?:captcha|verify|error-page)[^"']*["']/i.test(html);
+    || hasErrorPageStructure(html, state);
   // Post data: real words, or real post media on a page that does not say it is a notice. Media fields alone never
   // outweigh such a page; IDs, a type, empty users or placeholder addresses are what error shells carry too.
   const candidateNote = candidate?.note ?? {};

@@ -101,7 +101,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 - No window opens by itself at startup any more; the quick start is a smaller sheet.
 - When Xiaohongshu sends a request to its login or verification page, the preview says so, with the platform's code, instead of reporting a disallowed redirect.
 - The AI model menu saves only the model you pick; with none chosen, local CLIs keep their own default.
-- **Note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
+- **Note format change.** New notes are named `<title>.md` instead of `<title>--<ID>.md`, list the properties you read first, write `published_at` and `captured_at` as local dates (`2026-12-06`, `2026-12-07T10:34:36`) instead of ISO UTC, and add `source_title`. New vaults start on the plain archive; a vault that already has settings keeps its card. **Notes you already have are not renamed or reordered**; importing one again refreshes only its source region and property values, keeps their ISO dates in full, and leaves a `source_title` already there. Property names are unchanged, so Dataview and Bases queries keep working; compare the two date properties as dates rather than text, and match notes by `evidence_source_id` rather than by a `--<ID>` file name. Details in [CHANGELOG.md](CHANGELOG.md).
 
 **0.4.1**
 
@@ -263,7 +263,7 @@ source_tags: ["来源原始标签"]
 | 新增属性 | 无 | `source_title`：帖子原标题（文件名可能被截短或带 `-2`） |
 | 新库默认知识卡 | 创作者洞察卡 | 仅原始归档；已有设置的库保持原来的选择 |
 
-用 Dataview 或 Bases 查这些笔记的：属性名没变，查询照常能用。按 `captured_at`、`published_at` 排序或筛选时，新旧两种日期写法混在一起，请当日期比较（Dataview 用 `date(captured_at)`，Bases 把属性类型设为日期），不要当文本比较；靠文件名里 `--<ID>` 找笔记的，改用 `evidence_source_id`。Obsidian 按最先见到的值决定属性类型，库里有旧笔记时，属性栏可能仍把 `captured_at` 显示成文本；想要日期选择器的，在属性名上右键把类型改成“日期和时间”。
+用 Dataview 或 Bases 查这些笔记的：属性名没变，查询照常能用。按 `captured_at`、`published_at` 排序或筛选时，新旧两种日期写法混在一起，请当日期比较（Dataview 用 `date(captured_at)`，Bases 把属性类型设为日期），不要当文本比较（旧笔记重新导入时日期仍按原来的 ISO UTC 写法完整保留，不会变短）；靠文件名里 `--<ID>` 找笔记的，改用 `evidence_source_id`。Obsidian 按最先见到的值决定属性类型，库里有旧笔记时，属性栏可能仍把 `captured_at` 显示成文本；想要日期选择器的，在属性名上右键把类型改成“日期和时间”。
 
 正文分成三个边界：
 
@@ -353,7 +353,7 @@ pnpm run build
 
 - 1〜10 件をまとめて貼り、保存前にプレビューで確認します。貼ったリンクごとに、取り込めるか・取り込めない理由がすぐ表示されます。
 - ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク・保存日時）を置きます。
-- **次の版からノートの形式が変わります**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** Dataview や Bases では、日付を文字列ではなく日付として比べてください。
+- **次の版からノートの形式が変わります**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も、日付の書き方も変えません。** Dataview や Bases では、日付を文字列ではなく日付として比べてください。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
 - 手元にリンクがなくても、取り込み画面かクイックスタートの「サンプルで試す」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。クイックスタートは取り込み画面の「使い方」、コマンド「クイックスタートを開く」、設定の最初の行から開けます。
 - 取り込み画面、クイックスタート、リボン、コマンドは Obsidian の言語（日本語・中国語・英語）に合わせて表示します。設定、保存されるノート、取り込みレポートは中国語です。

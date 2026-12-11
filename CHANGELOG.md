@@ -6,6 +6,18 @@
 - **The import window speaks your Obsidian language.** In English or Japanese Obsidian, the import window, the quick start, the ribbon tooltip and the two commands are now in English or Japanese instead of Chinese. Chinese Obsidian looks the same as before. Settings, saved notes and the import report stay in Chinese, and the README says so.
 - **The preview names the whole folder.** *Saves to* now shows the full path from the vault root (`Evidence Inbox/小红书/`), not only the last folder.
 - **The sample note has no dead link.** The made-up sample used to link to a post that does not exist; its source line now says it is a sample with no post to open, and it has no `source_url`. Real posts keep both.
+- **Trying the sample never replaces a picture.** If a picture already sits where the sample saves its own (including one you edited after an earlier try), it is kept and the note embeds it.
+- **The sample stays offline everywhere.** With *本地化图片* off, or when the picture folder cannot be written, the sample note says its pictures were not saved instead of pointing at made-up addresses on Xiaohongshu's image host. *重试失败项* and a pasted sample link are also answered from memory, never from Xiaohongshu.
+- **A refresh keeps more of what the note already has.** A `source_title` already in a note is no longer replaced (in a 0.4.1 note it may be one you wrote), so it now keeps the post's first title when the author renames the post. Notes saved with ISO UTC dates keep `captured_at` and `published_at` in that full form. A 0.4.1 note keeps its `# title` heading, so links to that heading still land.
+- **Post text keeps its indentation again**, as in 0.4.1: code and nested steps in a tutorial are no longer pulled to the line start. A block indented after an empty line shows as plain code text.
+- A post whose title merely mentions deletion (《如何恢复已删除的照片》) is imported again instead of being reported as deleted; a real error page is still reported as such.
+- A post titled `CON`, `NUL`, `COM1` or another Windows device name is saved as `CON_.md`, so it can be created on Windows.
+- **The preview names the file the note is saved as.** When a note of that title already exists, or two posts in one batch share a title, *Saves to* shows the `-2`/`-3` name the save uses. When the title and all hundred numbered names are taken, the note is saved as `<title>--<ID>.md` instead of failing.
+- *使用说明* in the import window no longer clears the box: links you pasted are there again after *开始导入* or the sample.
+- A post that has pictures the plugin cannot read no longer says the page had none; it says, as in 0.4.1, that the page offered no picture to keep.
+- A source region marker quoted in a code block under *我的笔记* no longer blocks a refresh.
+- A repeat of a link that is over the batch limit is marked as left out, not as *read once*.
+- Knowledge cards from Claude Code, Codex or Antigravity on this computer get five minutes instead of 90 seconds, enough for the slower models in the list; online services keep 90 seconds. Antigravity's saved copy of each card conversation (with the post text and your goal) is deleted when the card is done.
 
 ## 0.5.0
 

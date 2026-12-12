@@ -241,8 +241,9 @@ export class EvidenceImportService {
         warnings: []
       };
     }
-    // The sample's pictures the note already shows stay its pictures, also ones an older version drew without a mark.
-    const embedded = source.sample && existing ? embeddedPaths(await this.app.vault.read(existing.file)) : new Set<string>();
+    const embedded = existing && source.images.length
+      ? embeddedPaths(await this.app.vault.read(existing.file)) : new Set<string>();
+    const mediaWarnings: string[] = [];
     const preserveKnowledgeCard = Boolean(existing?.managed);
     let preserveMediaState = false;
     let mediaState: MediaState = "skipped";
@@ -251,8 +252,8 @@ export class EvidenceImportService {
         source.images = source.sample
           ? await new MediaDownloader(this.app, new SampleHttpGateway(), this.settings.mediaFolder, this.signal, true, embedded)
             .localize(source.sourceId, source.images)
-          : await new MediaDownloader(this.app, this.http, this.settings.mediaFolder, this.signal)
-            .localize(source.sourceId, source.images);
+          : await new MediaDownloader(this.app, this.http, this.settings.mediaFolder, this.signal, false, embedded)
+            .localize(source.sourceId, source.images, (path) => mediaWarnings.push(`原帖图片已更换，旧图保留在 ${path}`));
       } catch (error) {
         this.assertActive();
         const reason = `图片本地化失败：${sanitizeDiagnostic(error)}`;
@@ -305,6 +306,7 @@ export class EvidenceImportService {
     const written = await this.writer.writeNote(writeInput);
     const warnings = [
       ...source.warnings,
+      ...mediaWarnings,
       ...source.images.flatMap((image) => image.downloadError ? [image.downloadError] : []),
       ...(aiError ? [aiError] : [])
     ];

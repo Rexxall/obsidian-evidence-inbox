@@ -45,12 +45,13 @@ function decodeHtmlEntities(value: string): string {
   });
 }
 
-function cleanText(value: string): string {
-  return decodeHtmlEntities(value)
+function cleanText(value: string, keepIndent = false): string {
+  const text = decodeHtmlEntities(value)
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .trimEnd();
+  return keepIndent ? text.replace(/^\n+/, "") : text.trimStart();
 }
 
 /** Replaces JavaScript's unquoted `undefined` token without touching string values. */
@@ -118,7 +119,7 @@ function getMetaContent(html: string, key: string): string {
       attributes[name] = decodeHtmlEntities(attributeMatch[2] ?? attributeMatch[3] ?? attributeMatch[4] ?? "");
     }
     if ((attributes.property ?? attributes.name)?.toLowerCase() === key.toLowerCase()) {
-      return cleanText(attributes.content ?? "");
+      return cleanText(attributes.content ?? "", key === "og:description" || key === "description");
     }
   }
   return "";
@@ -178,12 +179,19 @@ const ERROR_PAGE_TOKENS = new Set(["error-page", "errorpage", "error-container",
 
 /**
  * Whole-page signs of an error, sign-in or check page: an element whose id or one whole class name is such a page's
- * container (`error-page`, `captcha-container`…; `verify-icon` is not one), or a non-zero error code in the page data.
+ * container (`error-page`, `captcha-container`…; `verify-icon` is not one).
  */
-function hasErrorPageStructure(html: string, state: JsonRecord | null): boolean {
-  for (const match of html.matchAll(/\b(?:id|class)\s*=\s*["']([^"']*)["']/gi)) {
-    if (match[1]!.toLowerCase().split(/\s+/).some((token) => ERROR_PAGE_TOKENS.has(token))) return true;
+function hasErrorPageStructure(html: string): boolean {
+  for (const [tag] of html.matchAll(/<[a-z][^<>]*>/gi)) {
+    if (/\shidden(?:\s|=|>)|\sstyle\s*=\s*["'][^"']*\bdisplay\s*:\s*none\b/i.test(tag)) continue;
+    for (const match of tag.matchAll(/\s(?:id|class)\s*=\s*["']([^"']*)["']/gi)) {
+      if (match[1]!.toLowerCase().split(/\s+/).some((token) => ERROR_PAGE_TOKENS.has(token))) return true;
+    }
   }
+  return false;
+}
+
+function hasErrorCode(state: JsonRecord | null): boolean {
   const codes = [state?.errorCode, state?.error_code, asRecord(state?.note)?.errorCode, asRecord(state?.note)?.error_code];
   return codes.some((code) => (typeof code === "number" || typeof code === "string") && !["", "0"].includes(String(code).trim()));
 }
@@ -286,7 +294,7 @@ export interface ParseXhsPageOptions {
 const DELETED_NOTICE = /^(?:抱歉[，,]?\s*)?(?:(?:作者|用户)?已删除(?:这篇|该|此)?(?:笔记|内容|帖子)|(?:这篇|该|此|当前)?(?:笔记|内容|页面|帖子)(?:已被?(?:作者)?删除|不存在|已失效|已下架|无法(?:浏览|查看|访问)|暂时无法(?:浏览|查看)|仅作者可见))$/i;
 /** Short words a real post can be titled with ("404", "登录"): a notice only when the page has nothing else. */
 const WEAK_NOTICE = /^(?:verify|verification|(?:page )?not found|404|登录)$/i;
-const CHALLENGE_NOTICE = /^(?:captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|登录|请(?:先)?登录(?:后(?:继续)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)?|登录后(?:即可)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)$/i;
+const CHALLENGE_NOTICE = /^(?:请(?:先)?登录后重试(?:[（(]错误码\s*\d+[）)])?|captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|登录|请(?:先)?登录(?:后(?:继续)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)?|登录后(?:即可)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)$/i;
 
 /** True when the whole text, without the site name and closing punctuation, is a platform notice. */
 function isNoticeText(value: string, notice: RegExp): boolean {
@@ -311,11 +319,14 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const metadataNoteId = extractNoteIdFromUrl(getMetaContent(html, "og:url"));
   const state = extractInitialState(html);
   const candidate = selectNote(state, requestedNoteId);
-  // The page says it is a deleted, sign-in or check page: in its title, summary, the note's own words, or its markup.
-  const pageNotice = [getHtmlTitle(html), getMetaContent(html, "og:title"), getMetaContent(html, "og:description"),
-    asString(candidate?.note.title), asString(candidate?.note.desc)]
-    .some((text) => isNoticeText(text, DELETED_NOTICE) || isNoticeText(text, CHALLENGE_NOTICE) && !isNoticeText(text, WEAK_NOTICE))
-    || hasErrorPageStructure(html, state);
+  // A real post can include a login dialog. Only error codes and whole notices block its body on refresh.
+  const isNotice = (text: string) => isNoticeText(text, DELETED_NOTICE) ||
+    isNoticeText(text, CHALLENGE_NOTICE) && !isNoticeText(text, WEAK_NOTICE);
+  const strongNotice = hasErrorCode(state) || [getHtmlTitle(html), getMetaContent(html, "og:title"),
+    asString(candidate?.note.title) || asString(candidate?.note.displayTitle),
+    asString(candidate?.note.desc) || asString(candidate?.note.content)]
+    .some(isNotice);
+  const pageNotice = strongNotice || isNotice(getMetaContent(html, "og:description")) || hasErrorPageStructure(html);
   // Post data: real words, or real post media on a page that does not say it is a notice. Media fields alone never
   // outweigh such a page; IDs, a type, empty users or placeholder addresses are what error shells carry too.
   const candidateNote = candidate?.note ?? {};
@@ -355,15 +366,18 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const sourceId = rawSourceId.toLowerCase();
 
   const title = cleanText(
-    asString(note.title ?? note.displayTitle) || getMetaContent(html, "og:title") || getHtmlTitle(html)
+    asString(note.title) || asString(note.displayTitle) || getMetaContent(html, "og:title") || getHtmlTitle(html)
   ) || "未命名小红书笔记";
-  const stateBody = cleanText(asString(note.desc ?? note.content));
-  const body = stateBody || cleanText(getMetaContent(html, "og:description") || getMetaContent(html, "description"));
+  const stateBody = [note.desc, note.content]
+    .map((value) => typeof value === "string" ? cleanText(value, true) : "")
+    .find(Boolean) ?? "";
+  const body = stateBody || cleanText(getMetaContent(html, "og:description") || getMetaContent(html, "description"), true);
   const author = extractAuthor(note) || getMetaContent(html, "author") || "未知作者";
   const images = extractImages(note, html);
   // The title is read as a whole notice ("安全验证 - 小红书"), so a post titled 《网页显示页面不存在时怎么办》 is not one.
   // These notice rules only give a clearer message; a refresh never replaces a saved post with an Open Graph-only page.
-  const hasChallengeShell = isNoticeText(getHtmlTitle(html), CHALLENGE_NOTICE)
+  const weakTitleWithSummary = isNoticeText(getHtmlTitle(html), WEAK_NOTICE) && isRealText(body) && !pageNotice;
+  const hasChallengeShell = (!weakTitleWithSummary && isNoticeText(getHtmlTitle(html), CHALLENGE_NOTICE))
     || /(?:id|class)=["'][^"']*(?:captcha|verify|error-page)[^"']*["']/i.test(html);
   if (!selected && hasChallengeShell) {
     throw new UnsupportedXhsPageError("小红书返回了验证、登录或不可用页面。");
@@ -393,6 +407,6 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
     warnings,
     extractionMethod: selected ? "initial_state" : "open_graph",
     // Only text from the post data may replace a saved post's text on refresh; a summary fallback never does.
-    bodyFromState: Boolean(selected && stateBody)
+    bodyFromState: Boolean(selected && stateBody && !strongNotice)
   };
 }

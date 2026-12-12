@@ -243,6 +243,8 @@ describe("batch import transaction", () => {
       { template: "creator", localizeImages: false, generateWithAi: false }
     );
     const notePath = first.results[0]?.path ?? "";
+    const publicationDate = frontmatter.get(notePath)?.published_at;
+    expect(publicationDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     textFiles.set(notePath, (textFiles.get(notePath) ?? "").replace(
       "（待阅读后补充）",
       "我手填的卡片不会丢。"
@@ -266,7 +268,7 @@ describe("batch import transaction", () => {
     expect(frontmatter.get(notePath)?.source_title).toBe("可重复导入的来源");
     expect(frontmatter.get(notePath)?.tags).toEqual(expect.arrayContaining(["我的标签", "evidence-inbox"]));
     expect(frontmatter.get(notePath)?.knowledge_template).toBe("creator");
-    expect(frontmatter.get(notePath)?.published_at).toBeUndefined();
+    expect(frontmatter.get(notePath)?.published_at).toBe(publicationDate);
   });
 
   it("finds an existing source even while the metadata cache is unavailable", async () => {
@@ -1258,4 +1260,158 @@ describe("0.5.0 regressions, sixth review", () => {
     expect(again.results[0]?.outcome).not.toBe("failed");
     for (const n of [1, 2, 3]) expect(textFiles.get(path)).toContain(`${id}-0${n}.`);
   });
+});
+
+describe("archive refresh safeguards", () => {
+  const id = "67abc1230000000012345680";
+  const options = { template: "raw" as const, localizeImages: true, generateWithAi: false };
+  const imagePath = `Evidence Inbox/Assets/${id}-01.png`;
+
+  for (const [name, title, desc, errorCode] of [
+    ["a verification page", "安全验证", "请登录后重试（错误码 300012）", 300012],
+    ["a nonzero page error", "原始标题", "暂时无法获取，请稍后再试", "300012"],
+    ["a challenge title", "安全验证", "请登录后重试（错误码 300012）", 0],
+    ["a sign-in retry notice", "原始标题", "请登录后重试（错误码 300012）", 0],
+    ["a numeric description", "原始标题", 0, 0]
+  ] as const) {
+    it(`protects the archive from ${name}`, async () => {
+      const { app, textFiles, binaryFiles, frontmatter } = fakeApp();
+      const item = preview(source(id, true));
+      const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp())
+        .importPreviews([item], options);
+      const path = first.results[0]!.path!;
+      const before = textFiles.get(path);
+      expect(before).toContain(imagePath);
+      const metadata = structuredClone(frontmatter.get(path));
+      const note = { id, title, desc };
+      const state = { errorCode, note: { noteDetailMap: { [id]: { note } } } };
+      const http = new FixedPageHttp(`<title>${title}</title><script>window.__INITIAL_STATE__=${JSON.stringify(state)};</script>`);
+      const service = new EvidenceImportService(app, normalizeSettings({}), http);
+      const batch = await service.importPreviews(await service.preview([item.inputUrl]), options);
+      expect(["skipped", "failed"]).toContain(batch.results[0]?.outcome);
+      expect(textFiles.get(path)).toBe(before);
+      expect(frontmatter.get(path)).toEqual(metadata);
+      expect(binaryFiles.has(imagePath)).toBe(true);
+      expect(http.binaryCalls).toBe(0);
+    });
+  }
+
+  it("downloads again and reuses identical bytes on refresh", async () => {
+    const { app, binaryFiles } = fakeApp();
+    const http = new FakeHttp();
+    const service = new EvidenceImportService(app, normalizeSettings({}), http);
+    const item = preview(source(id, true));
+    await service.importPreviews([item], options);
+    const original = binaryFiles.get(imagePath);
+    const refreshed = await service.importPreviews([item], options);
+    expect(http.binaryCalls).toBe(2);
+    expect(binaryFiles.get(imagePath)).toBe(original);
+    expect(binaryFiles.size).toBe(1);
+    expect(refreshed.results[0]).toMatchObject({ outcome: "updated", warnings: [] });
+  });
+
+  it.each(["png", "webp"])("keeps the old picture and reports a replacement at the same index (%s)", async (extension) => {
+    const { app, binaryFiles, textFiles } = fakeApp();
+    const http = new FakeHttp();
+    const service = new EvidenceImportService(app, normalizeSettings({}), http);
+    const item = preview(source(id, true));
+    const first = await service.importPreviews([item], options);
+    const path = first.results[0]!.path!;
+    const original = binaryFiles.get(imagePath);
+    const changed = extension === "png"
+      ? new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 1]).buffer
+      : new TextEncoder().encode("RIFF0000WEBP").buffer;
+    http.getBinary = async () => ({ status: 200, headers: { "content-type": `image/${extension}` }, arrayBuffer: changed });
+    const refreshed = await service.importPreviews([item], options);
+    const next = `Evidence Inbox/Assets/${id}-01-2.${extension}`;
+    expect(refreshed.results[0]).toMatchObject({ outcome: "updated", warnings: [`原帖图片已更换，旧图保留在 ${imagePath}`] });
+    expect(binaryFiles.get(imagePath)).toBe(original);
+    expect(binaryFiles.get(next)).toEqual(changed);
+    expect(textFiles.get(path)).toContain(`![[${next}]]`);
+    expect(textFiles.get(path)).not.toContain(`![[${imagePath}]]`);
+    for (const localizeImages of [true, false]) {
+      const again = await service.importPreviews([item], { ...options, localizeImages });
+      expect(again.results[0]?.warnings).toEqual([]);
+      expect(textFiles.get(path)).toContain(`![[${next}]]`);
+      expect(binaryFiles.size).toBe(2);
+    }
+  });
+
+  it("skips orphaned image names when reimporting a deleted note", async () => {
+    const { app, binaryFiles, textFiles } = fakeApp();
+    const http = new FakeHttp();
+    const old = (await http.getBinary()).arrayBuffer;
+    await app.vault.createBinary(imagePath, old);
+    await app.vault.createBinary(`Evidence Inbox/Assets/${id}-01-2.png`, old);
+    const service = new EvidenceImportService(app, normalizeSettings({}), http);
+    const batch = await service.importPreviews([preview(source(id, true))], options);
+    expect(batch.results[0]).toMatchObject({ outcome: "created", warnings: [] });
+    expect(binaryFiles.get(imagePath)).toBe(old);
+    expect(textFiles.get(batch.results[0]!.path!)).toContain(`![[Evidence Inbox/Assets/${id}-01-3.png]]`);
+  });
+
+  it("preserves an annotated real attachment on refresh", async () => {
+    const { app, textFiles, binaryFiles } = fakeApp();
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp());
+    const first = await service.importPreviews([preview(source(id, true))], options);
+    const annotated = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 42]).buffer;
+    binaryFiles.set(imagePath, annotated);
+    await service.importPreviews([preview({ ...source(id, true), body: "更新正文" })], options);
+    expect(binaryFiles.get(imagePath)).toBe(annotated);
+    const content = textFiles.get(first.results[0]!.path!);
+    expect(content).toContain("更新正文");
+    expect(content).toContain(`![[Evidence Inbox/Assets/${id}-01-2.png]]`);
+  });
+
+  it("keeps a competing PNG created at sample createBinary entry", async () => {
+    const { app, binaryFiles } = fakeApp();
+    const path = `Evidence Inbox/Assets/${SAMPLE_NOTE_ID}-01.png`;
+    const competing = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 42]).buffer;
+    const create = app.vault.createBinary.bind(app.vault);
+    app.vault.createBinary = async (target, data) => {
+      if (target === path) await create(target, competing);
+      return create(target, data);
+    };
+    const service = EvidenceImportService.forSample(app, normalizeSettings({}));
+    await service.importPreviews(await service.preview([SAMPLE_URL]), options);
+    expect(binaryFiles.get(path)).toBe(competing);
+  });
+
+  it("retains the previous ISO publication time when the page omits it", async () => {
+    const { app, frontmatter } = fakeApp();
+    const path = "Evidence Inbox/小红书/旧笔记.md";
+    const iso = "2026-12-07T08:45:10.125Z";
+    await app.vault.create(path, ["---", `evidence_source_id: "${id}"`, `published_at: "${iso}"`, "---", "", MANAGED_START, "旧", MANAGED_END].join("\n"));
+    const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp());
+    const result = await service.importPreviews([preview(source(id))], options);
+    expect(result.results[0]?.outcome).toBe("updated");
+    expect(frontmatter.get(path)?.published_at).toBe(iso);
+  });
+});
+
+it("does not overwrite or embed an unrelated file at a real image path", async () => {
+  const { app, binaryFiles, textFiles } = fakeApp();
+  const post = source("67abc1230000000012345681", true);
+  const path = `Evidence Inbox/Assets/${post.sourceId}-01.png`;
+  const mine = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 99]).buffer;
+  await app.vault.createBinary(path, mine);
+  const service = new EvidenceImportService(app, normalizeSettings({}), new FakeHttp());
+  const batch = await service.importPreviews([preview(post)], { template: "raw", localizeImages: true, generateWithAi: false });
+  expect(batch.results[0]).toMatchObject({ outcome: "created", warnings: [] });
+  expect(textFiles.get(batch.results[0]!.path!)).toContain(`![[Evidence Inbox/Assets/${post.sourceId}-01-2.png]]`);
+  expect(new Uint8Array(binaryFiles.get(path)!)).toEqual(new Uint8Array(mine));
+  expect(textFiles.get(batch.results[0]!.path!)).not.toContain(`![[${path}]]`);
+});
+
+it("keeps a referenced annotation when a real image request fails on refresh", async () => {
+  const { app, binaryFiles, textFiles } = fakeApp();
+  const post = source("67abc1230000000012345682", true);
+  const options = { template: "raw" as const, localizeImages: true, generateWithAi: false };
+  const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp()).importPreviews([preview(post)], options);
+  const path = `Evidence Inbox/Assets/${post.sourceId}-01.png`;
+  const mine = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 42]).buffer;
+  binaryFiles.set(path, mine);
+  await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(true)).importPreviews([preview(post)], options);
+  expect(binaryFiles.get(path)).toBe(mine);
+  expect(textFiles.get(first.results[0]!.path!)).toContain(`![[${path}]]`);
 });

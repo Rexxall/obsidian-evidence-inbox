@@ -191,7 +191,6 @@ export class EvidenceVaultWriter {
           if (input.source.publishedAt) keepTimeForm(next, frontmatter, "published_at", input.source.publishedAt);
           Object.assign(frontmatter, next, { tags: [...new Set([...currentTags, ...nextTags])] });
           withCssClass(frontmatter, this.settings.noteCssClass);
-          if (!input.source.publishedAt) delete frontmatter.published_at;
           // The sample has no post: an older sample note's made-up address goes.
           if (input.source.sample || input.source.sourceId === SAMPLE_NOTE_ID) delete frontmatter.source_url;
           if (input.preserveKnowledgeCard) {

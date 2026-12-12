@@ -129,3 +129,33 @@ describe("public XHS page parser", () => {
     expect(extractInitialState("<script>window.__INITIAL_STATE__={bad:alert(1)}</script>")).toBeNull();
   });
 });
+
+it("keeps indentation in an Open Graph description", () => {
+  const requestedUrl = `https://www.xiaohongshu.com/explore/${NOTE_ID}`;
+  const html = `<meta property="og:url" content="${requestedUrl}"><meta property="og:description" content="    run()">`;
+  expect(parseXhsPage(html, { requestedUrl }).body).toBe("    run()");
+});
+
+it("keeps a normal post refreshable alongside a login-container", () => {
+  const page = statePage().replace("<body>", '<body><div class="login-container"></div>');
+  const parsed = parseXhsPage(page, { requestedUrl: `https://www.xiaohongshu.com/explore/${NOTE_ID}` });
+  expect(parsed.bodyFromState).toBe(true);
+});
+
+it("uses the full post body when only the Open Graph summary asks for login", () => {
+  const page = statePage().replace("</head>", '<meta property="og:description" content="请登录后继续浏览"></head>');
+  const parsed = parseXhsPage(page, { requestedUrl: `https://www.xiaohongshu.com/explore/${NOTE_ID}` });
+  expect(parsed.bodyFromState).toBe(true);
+});
+
+it("keeps real body text refreshable beside an explicitly hidden login dialog", () => {
+  const page = statePage().replace("<body>", '<body><div class="login-container" style="display: none"></div>');
+  const parsed = parseXhsPage(page, { requestedUrl: `https://www.xiaohongshu.com/explore/${NOTE_ID}` });
+  expect(parsed.bodyFromState).toBe(true);
+});
+
+it("keeps a string zero as real post text", () => {
+  const page = statePage().replace("第一行\\n第二行 #医学 #AI", "0");
+  expect(parseXhsPage(page, { requestedUrl: `https://www.xiaohongshu.com/explore/${NOTE_ID}` }))
+    .toMatchObject({ body: "0", bodyFromState: true });
+});

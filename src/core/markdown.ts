@@ -44,7 +44,8 @@ export function safeSourceText(value: string): string {
       return next;
     })
     .join("\n")
-    .trim();
+    .replace(/^(?:[ \t]*\n)+/, "")
+    .trimEnd();
 }
 
 /** "2026-12-07 10:34" in the reader's own time zone; the property keeps the full ISO time. */
@@ -266,6 +267,19 @@ function occurrences(content: string, marker: string): number[] {
   return found;
 }
 
+/** Count all markers first. A lone quoted pair is still unsafe when its opening fence has not closed. */
+function insideFence(before: string): boolean {
+  let fence = "";
+  for (const line of before.split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:[-+*]\s+|\d+[.)]\s+)?(`{3,}|~{3,})(.*)$/);
+    if (!match) continue;
+    const run = match[1]!;
+    if (!fence) fence = run;
+    else if (run.startsWith(fence) && !match[2]!.trim()) fence = "";
+  }
+  return Boolean(fence);
+}
+
 /**
  * The source region, or null; a refresh then skips the note and reports a conflict. As in 0.5.0, the region is
  * replaced only when the whole note, code blocks included, has exactly one start and one end marker, in that order,
@@ -280,6 +294,10 @@ export function managedRegion(content: string): { start: number; end: number } |
   const start = starts[0]!;
   const end = ends[0]!;
   if (end < start) return null;
+  const before = content.slice(0, start);
+  if (insideFence(before) || /(?:^|\n)[ \t]*>[^\n]*$/.test(before)) return null;
+  if (before.lastIndexOf(USER_START) > before.lastIndexOf(USER_END) ||
+      before.lastIndexOf(KNOWLEDGE_START) > before.lastIndexOf(KNOWLEDGE_END)) return null;
   const inside = content.slice(start + MANAGED_START.length, end);
   if ([KNOWLEDGE_START, KNOWLEDGE_END, USER_START, USER_END].some((marker) => inside.includes(marker))) return null;
   return { start, end };

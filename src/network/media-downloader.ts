@@ -6,7 +6,28 @@ import type { HttpGateway } from "./http";
 import { isSamplePicture } from "../core/sample";
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
-const MEDIA_EXTENSIONS = ["avif", "gif", "jpg", "png", "webp"] as const;
+const MEDIA_EXTENSIONS: readonly string[] = ["avif", "gif", "jpg", "png", "webp"];
+
+/** Match the source region's current picture, including a previous collision suffix. */
+function embeddedPicture(app: App, embedded: ReadonlySet<string>, stem: string): TFile | undefined {
+  for (const path of embedded) {
+    if (!path.startsWith(stem)) continue;
+    const suffix = path.slice(stem.length).match(/^(?:-\d+)?\.([a-z]+)$/);
+    if (!suffix || !MEDIA_EXTENSIONS.includes(suffix[1]!)) continue;
+    const file = app.vault.getAbstractFileByPath(path);
+    if (file instanceof TFile) return file;
+  }
+}
+
+async function samePicture(app: App, file: TFile, bytes: Uint8Array): Promise<boolean> {
+  if (file.stat && file.stat.size !== bytes.length) return false;
+  const local = new Uint8Array(await app.vault.readBinary(file));
+  if (local.length !== bytes.length) return false;
+  for (let i = 0; i < bytes.length; i++) {
+    if (local[i] !== bytes[i]) return false;
+  }
+  return true;
+}
 
 function isSupportedImage(bytes: Uint8Array): boolean {
   const ascii = (start: number, length: number) => String.fromCharCode(...bytes.slice(start, start + length));
@@ -45,7 +66,7 @@ export class MediaDownloader {
     private readonly embedded: ReadonlySet<string> = new Set()
   ) {}
 
-  async localize(sourceId: string, images: RemoteImage[]): Promise<RemoteImage[]> {
+  async localize(sourceId: string, images: RemoteImage[], onReplaced?: (oldPath: string) => void): Promise<RemoteImage[]> {
     try {
       await ensureFolder(this.app, this.mediaFolder);
     } catch (error) {
@@ -64,6 +85,8 @@ export class MediaDownloader {
         localized.push(await this.localizeSamplePicture(sourceId, index, image));
         continue;
       }
+      const stem = joinVaultPath(this.mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}`);
+      const saved = embeddedPicture(this.app, this.embedded, stem);
       try {
         const response = await this.http.getBinary(image.remoteUrl, 25_000, "xhs-media", this.signal);
         if (response.status < 200 || response.status >= 300) {
@@ -76,23 +99,37 @@ export class MediaDownloader {
         if (contentType && !contentType.startsWith("image/")) throw new Error("响应 MIME 类型不是图片");
         const bytes = new Uint8Array(response.arrayBuffer);
         if (!isSupportedImage(bytes)) throw new Error("响应内容不是受支持的图片格式");
-        const extension = mediaExtension(contentType, image.remoteUrl);
-        const path = joinVaultPath(this.mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}.${extension}`);
-        const existing = this.app.vault.getAbstractFileByPath(path);
-        if (existing instanceof TFile) {
-          await this.app.vault.modifyBinary(existing, response.arrayBuffer);
-        } else if (await this.app.vault.adapter.exists(path)) {
-          throw new Error("目标图片路径被非文件项目占用");
-        } else {
-          await this.app.vault.createBinary(path, response.arrayBuffer);
+        if (saved && await samePicture(this.app, saved, bytes)) {
+          localized.push({ remoteUrl: image.remoteUrl, localPath: saved.path });
+          continue;
         }
+        const extension = mediaExtension(contentType, image.remoteUrl);
+        const path = await this.createPicture(stem, extension, response.arrayBuffer, saved ? 2 : 1);
+        if (saved) onReplaced?.(saved.path);
         localized.push({ remoteUrl: image.remoteUrl, localPath: path });
       } catch (error) {
         if (this.signal?.aborted) throw new Error("操作已取消。");
-        localized.push({ ...image, downloadError: sanitizeDiagnostic(error) });
+        localized.push(saved ? { remoteUrl: image.remoteUrl, localPath: saved.path }
+          : { ...image, downloadError: sanitizeDiagnostic(error) });
       }
     }
     return localized;
+  }
+
+  private async createPicture(stem: string, extension: string, data: ArrayBuffer, firstIndex: number): Promise<string> {
+    const { vault } = this.app;
+    for (let n = firstIndex; ; n++) {
+      if (this.signal?.aborted) throw new Error("操作已取消。");
+      const path = `${stem}${n === 1 ? "" : `-${n}`}.${extension}`;
+      if (vault.getAbstractFileByPath(path) || await vault.adapter.exists(path)) continue;
+      try {
+        await vault.createBinary(path, data);
+        return path;
+      } catch (error) {
+        // A sync may have claimed the name between the check and creation.
+        if (!await vault.adapter.exists(path)) throw error;
+      }
+    }
   }
 
   private async localizeSamplePicture(sourceId: string, index: number, image: RemoteImage): Promise<RemoteImage> {
@@ -149,6 +186,14 @@ export async function reuseExistingMedia(
   const extensions: readonly string[] = sample ? ["png"] : MEDIA_EXTENSIONS;
   for (let index = 0; index < images.length; index += 1) {
     const image = images[index]!;
+    if (!sample) {
+      const stem = joinVaultPath(mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}`);
+      const saved = embeddedPicture(app, embedded, stem);
+      if (saved) {
+        reused.push({ ...image, localPath: saved.path });
+        continue;
+      }
+    }
     let localPath: string | undefined;
     for (const extension of extensions) {
       const candidate = joinVaultPath(mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}.${extension}`);

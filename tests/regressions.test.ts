@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import type { App } from "obsidian";
+import { describe, expect, it, vi } from "vitest";
+import { Setting, type App } from "obsidian";
 import { safeSourceText, renderManagedBlock } from "../src/core/markdown";
 import { parseXhsPage } from "../src/core/xhs-parser";
 import { safeFilename, stableNoteFilename } from "../src/core/paths";
@@ -442,5 +442,75 @@ describe("0.5.0 regressions, seventh review", () => {
     expect(refusedOrSummary(page({ imageList: [{ urlDefault: real }] }, '<div class="error-page"></div>'))).not.toBe("initial_state");
     const withCode = page({ imageList: [{ urlDefault: real }] }).replace('{"note":{"noteDetailMap"', '{"errorCode":-510001,"note":{"noteDetailMap"');
     expect(refusedOrSummary(withCode)).not.toBe("initial_state");
+  });
+});
+
+describe("page and guide regressions", () => {
+  const requestedUrl = `https://www.xiaohongshu.com/explore/${ID}`;
+  const parse = (note: Record<string, unknown>) => {
+    const data = { note: { noteDetailMap: { [ID]: { note } } } };
+    return parseXhsPage(`<meta property="og:description" content="摘要"><script>window.__INITIAL_STATE__=${JSON.stringify(data)};</script>`, { requestedUrl });
+  };
+
+  it.each(["404", "登录"])("accepts an Open Graph post titled %s with a real summary", (title) => {
+    const html = `<title>${title} - 小红书</title><meta property="og:url" content="${requestedUrl}"><meta property="og:description" content="乐队的第一场演出">`;
+    expect(parseXhsPage(html, { requestedUrl })).toMatchObject({ title, body: "乐队的第一场演出", bodyFromState: false });
+  });
+
+  it("uses nonblank alternate title and body fields before metadata", () => {
+    expect(parse({ title: "  ", displayTitle: "标题", desc: "", content: "完整内容" }))
+      .toMatchObject({ title: "标题", body: "完整内容", bodyFromState: true });
+  });
+
+  it("keeps first-line indentation through parsing and rendering", () => {
+    const body = "    first()\n\tsecond()";
+    expect.soft(parse({ desc: body }).body).toBe(body);
+    expect(safeSourceText(body)).toBe(body);
+  });
+
+  it.each([
+    ["zh", "返回", "稍后再说"],
+    ["en", "Back", "Later"]
+  ])("labels the guide dismissal Back only with a draft (%s)", (lang, back, later) => {
+    vi.stubGlobal("__obsidianLanguage", lang);
+    const labels: string[] = [];
+    const button = {
+      setButtonText(text: string) { labels.push(text); return this; },
+      setCta() { return this; },
+      onClick() { return this; }
+    };
+    Object.assign(Setting.prototype, {
+      addButton(draw: (value: typeof button) => void) { draw(button); return this; }
+    });
+    try {
+      const el = { empty() {}, createEl() { return this; }, setText() {}, addClass() {} };
+      for (const [draft, label] of [["link", back], ["", later]]) {
+        const modal = new EvidenceInboxOnboardingModal({} as App, {} as EvidenceInboxPlugin, draft);
+        Object.assign(modal, { contentEl: el, modalEl: el, titleEl: el });
+        labels.length = 0;
+        modal.onOpen();
+        expect(labels[0]).toBe(label);
+      }
+    } finally {
+      Reflect.deleteProperty(Setting.prototype, "addButton");
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("returns the draft once on guide dismissal", () => {
+    const calls: string[] = [];
+    const owner = { openImportModal: (text: string) => calls.push(text) } as unknown as EvidenceInboxPlugin;
+    const draft = "https://xhslink.com/a/AbCdEf123";
+    const guide = (text = "") => {
+      const modal = new EvidenceInboxOnboardingModal({} as App, owner, text);
+      Object.assign(modal, { contentEl: { empty() {} }, close: () => modal.onClose() });
+      return modal;
+    };
+    guide().close();
+    expect(calls).toEqual([]);
+    guide(draft).startImport(true);
+    expect(calls).toEqual([draft]);
+    guide(draft).close();
+    expect(calls).toEqual([draft, draft]);
   });
 });

@@ -195,3 +195,27 @@ describe("date properties", () => {
     expect(front).toMatch(/^captured_at: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}"$/m);
   });
 });
+
+describe("archive boundaries", () => {
+  it.each(["```", "~~~~"])("rejects the only marker pair inside a %s fence", (fence) => {
+    const quoted = [fence + "md", MANAGED_START, "手写说明", MANAGED_END, fence].join("\r\n");
+    expect(mergeManagedBlock(quoted, renderManagedBlock(input()))).toEqual({ content: quoted, replaced: false });
+  });
+
+  it("retains the date-only publication format even for a non-midnight timestamp", () => {
+    const value = input();
+    value.source.publishedAt = "2026-12-07T08:45:10.125Z";
+    expect(renderNewNote(value)).toMatch(/^published_at: "\d{4}-\d{2}-\d{2}"$/m);
+  });
+});
+
+it("rejects the only marker pair quoted in a callout code block", () => {
+  const quoted = ["> [!note]", "> ```md", `> ${MANAGED_START}`, "> 手写说明", `> ${MANAGED_END}`, "> ```"].join("\n");
+  expect(mergeManagedBlock(quoted, renderManagedBlock(input()))).toEqual({ content: quoted, replaced: false });
+});
+
+it("allows a real source after a closed user section and a closed fence", () => {
+  const prefix = [USER_START, "```", "example", "```", USER_END, ""].join("\n");
+  const content = prefix + renderManagedBlock(input());
+  expect(managedRegion(content)?.start).toBe(prefix.length);
+});

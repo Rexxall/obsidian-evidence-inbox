@@ -137,7 +137,7 @@ Full notes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-`0.6.0 beta`. 194 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
+`0.6.0 beta`. CI runs the automated tests (synthetic page fixtures) and the official Obsidian ESLint rules on every push and pull request. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
 
 <details>
 <summary><b>Use it from your AI agent</b></summary>
@@ -202,7 +202,7 @@ MIT
 
 ```bash
 pnpm install
-pnpm run check   # 类型检查、测试、生产构建
+pnpm run check   # 类型检查、lint、测试、生产构建
 ```
 
 ## 第一次导入
@@ -323,6 +323,8 @@ pnpm run lint    # 官方 eslint-plugin-obsidianmd
 pnpm test
 pnpm run build
 ```
+
+每次推送到 `main` 和每个 PR 都由 CI 跑这四步，并检查提交的 `styles.css` 与构建结果一致。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 自动化测试覆盖：
 

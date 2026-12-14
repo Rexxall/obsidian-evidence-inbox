@@ -1,6 +1,6 @@
 # Notes for coding agents
 
-This repository has no CI workflow, so the checks below are the only gate. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the modules and [docs/PRD.md](docs/PRD.md) the scope. This page lists the rules a change must keep that the code does not make obvious.
+CI (`.github/workflows/ci.yml`) runs the checks below on every push to `main` and every pull request; run them locally before you push. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and pull requests. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the modules and [docs/PRD.md](docs/PRD.md) the scope. This page lists the rules a change must keep that the code does not make obvious.
 
 ## Before you call a change done
 

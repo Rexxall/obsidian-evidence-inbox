@@ -52,12 +52,6 @@ Bookmarks inside an app are easy to collect and hard to use: the post may disapp
 
 Nothing opens on its own at startup. The quick start opens from a button in the import window, a command, or the first row in settings. From 0.6.0 they follow Obsidian's language: **How it works** and **Open the quick start guide** in English. Up to 0.5.0 they are in Chinese only: **使用说明** and **打开快速开始说明**.
 
-## Use it from your AI agent
-
-[`skills/evidence-inbox/`](skills/evidence-inbox/) contains instructions for using this plugin from an agent.
-Copy the whole folder into `~/.claude/skills/` for Claude Code or `~/.codex/skills/` for Codex.
-In Obsidian desktop, enable **Settings → General → Command line interface**.
-
 ## Network use
 
 Evidence Inbox only goes online when you press **Preview** or **Import**, and only to these places:
@@ -145,6 +139,22 @@ Full notes in [CHANGELOG.md](CHANGELOG.md).
 
 `0.6.0 beta`. 194 automated tests and the official Obsidian ESLint rules pass, using synthetic page fixtures. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
 
+<details>
+<summary><b>Use it from your AI agent</b></summary>
+
+[`skills/evidence-inbox/`](skills/evidence-inbox/) contains instructions for using this plugin from an agent.
+Copy the whole folder into `~/.claude/skills/` for Claude Code or `~/.codex/skills/` for Codex.
+In Obsidian desktop, enable **Settings → General → Command line interface**.
+
+</details>
+
+<details>
+<summary><b>Something not working?</b></summary>
+
+Something not working? [Open an issue](https://github.com/Rexxall/obsidian-evidence-inbox/issues/new/choose) on GitHub.
+
+</details>
+
 ## License
 
 MIT
@@ -215,12 +225,6 @@ pnpm run check   # 类型检查、测试、生产构建
 6. 点“导入已选”；完成后可逐条打开笔记或报告。
 
 主页、专辑、私密/已删除笔记不在支持范围内。插件会如实报告失败，不会把“页面读取失败”伪装成成功的零条结果。
-
-## 让你的 AI agent 调用
-
-[`skills/evidence-inbox/`](skills/evidence-inbox/) 是给 agent 使用本插件的说明。
-把整个文件夹复制到 Claude Code 的 `~/.claude/skills/` 或 Codex 的 `~/.codex/skills/`。
-在 Obsidian 桌面版的「设置 → 常规」中启用「命令行界面」。
 
 ## 输出结构
 
@@ -352,6 +356,22 @@ pnpm run build
 3. 删除 `.obsidian/plugins/evidence-inbox/`；
 4. `Evidence Inbox/` 下的 Markdown、图片和报告不会自动删除，由你自行保留或整理。
 
+<details>
+<summary><b>让你的 AI agent 调用</b></summary>
+
+[`skills/evidence-inbox/`](skills/evidence-inbox/) 是给 agent 使用本插件的说明。
+把整个文件夹复制到 Claude Code 的 `~/.claude/skills/` 或 Codex 的 `~/.codex/skills/`。
+在 Obsidian 桌面版的「设置 → 常规」中启用「命令行界面」。
+
+</details>
+
+<details>
+<summary><b>遇到问题？</b></summary>
+
+遇到问题？[在 GitHub 上提一个 issue](https://github.com/Rexxall/obsidian-evidence-inbox/issues/new/choose)。
+
+</details>
+
 ## 日本語
 
 小紅書（RED）の公開投稿のリンクを貼ると、本文・画像・出典を Obsidian のノートとして保存するプラグインです。ログインはせず、アカウントの保存一覧も読みません。
@@ -367,8 +387,18 @@ pnpm run build
 - AI は任意で、初期設定ではオフです。OpenAI、Anthropic、Gemini、DeepSeek などのほか、この PC の Claude Code や Codex も使えます。キーは Obsidian のキーチェーンに共通の名前で保存し、ほかのプラグインと共有できます。
 - 小紅書とは無関係の非公式ツールです。小紅書の利用規約はコンテンツの無断複製や自動収集を制限しています。自分で貼ったリンクを個人のメモとして残す用途に限り、大量収集や商用には使わないでください。
 
-### AI エージェントから使う
+<details>
+<summary><b>AI エージェントから使う</b></summary>
 
 [`skills/evidence-inbox/`](skills/evidence-inbox/) に、エージェントからこのプラグインを操作する手順があります。
 フォルダーごと、Claude Code なら `~/.claude/skills/`、Codex なら `~/.codex/skills/` にコピーしてください。
 Obsidian デスクトップ版の「設定 → 一般」でコマンドラインインターフェースを有効にしてください。
+
+</details>
+
+<details>
+<summary><b>うまく動かないときは</b></summary>
+
+うまく動かないときは、[GitHub の Issues](https://github.com/Rexxall/obsidian-evidence-inbox/issues/new/choose) からお知らせください。
+
+</details>

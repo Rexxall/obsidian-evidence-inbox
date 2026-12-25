@@ -515,3 +515,33 @@ describe("page and guide regressions", () => {
     expect(calls).toEqual([draft, draft]);
   });
 });
+
+describe("share tokens in post text", () => {
+  const note = "https://www.xiaohongshu.com/explore/67abc1230000000012345678";
+  it.each([
+    [`${note}?xsec_token=DEMO%3D&xsec_source=pc`, note],
+    [`看（${note}?xsec_token=DEMO）再说`, `看（${note}）再说`],
+    [`[帖](${note}?xsec_token=DEMO)后面的字abc`, `[帖](${note})后面的字abc`],
+    [`${note}?xsec_token=DEMO, then more`, `${note}, then more`],
+    ["https://a.example/x?xsec_token=DEMO&web_session=DEMO&b=2#c", "https://a.example/x?b=2#c"],
+    ["https://a.example/x?b=2&xsec_token=DEMO。完", "https://a.example/x?b=2。完"],
+    ["https://a.example/x?b=2&amp;xsec_token=DEMO", "https://a.example/x?b=2"],
+    ["https://a.example/?to=x%3Fxsec_token%3DDEMO%26s%3D1&p=2", "https://a.example/?to=x%3Fs%3D1&p=2"],
+    ["https://a.example/?to=x%253Fxsec_token%253DDEMO&p=2", "https://a.example/?to=x&p=2"],
+    ["https://a.example/?xsec%5Ftoken=DEMO&b=1", "https://a.example/?b=1"],
+    ["https://a.example/?xsec_token=abc!DEMO", "https://a.example/"],
+    ["https://a.example/?xsec_token=DEMO. Next", "https://a.example/. Next"],
+    ["怎么看 xsec_token 是什么？a?b=1&c=2", "怎么看 xsec_token 是什么？a?b=1&c=2"]
+  ])("cleans %s", async (text, expected) => {
+    const { stripShareSecrets } = await import("../src/core/security");
+    expect(stripShareSecrets(text)).toBe(expected);
+  });
+});
+
+it("says the new refresh messages in every interface language", async () => {
+  const { Strings } = await import("../src/ui/i18n");
+  const { UNSAFE_AI_ADDRESS } = await import("../src/core/security");
+  for (const text of [
+    UNSAFE_AI_ADDRESS,
+  ]) expect(new Strings("en").diagnostic(text).replace("“刷新前的来源区”", "")).not.toMatch(/[\u4e00-\u9fff]/);
+});

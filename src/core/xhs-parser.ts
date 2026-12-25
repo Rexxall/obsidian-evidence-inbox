@@ -1,6 +1,6 @@
 import type { EvidenceSource, RemoteImage } from "../types";
 import { canonicalXhsUrl, extractNoteIdFromUrl } from "./urls";
-import { isAllowedMediaUrl } from "./security";
+import { isAllowedMediaUrl, stripShareSecrets } from "./security";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -229,7 +229,7 @@ function extractTags(note: JsonRecord, body: string): string[] {
   const tags = new Set<string>();
   for (const item of asArray(note.tagList ?? note.tags)) {
     const record = asRecord(item);
-    const tag = [...cleanText(asString(record?.name ?? record?.title ?? item)).replace(/^#/, "")].slice(0, 50).join("");
+    const tag = [...stripShareSecrets(cleanText(asString(record?.name ?? record?.title ?? item))).replace(/^#/, "")].slice(0, 50).join("");
     if (tag) tags.add(tag);
   }
   for (const match of body.matchAll(/#([\p{L}\p{N}_-]{1,50})/gu)) {
@@ -372,14 +372,14 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   }
   const sourceId = rawSourceId.toLowerCase();
 
-  const title = cleanText(
+  const title = stripShareSecrets(cleanText(
     asString(note.title) || asString(note.displayTitle) || getMetaContent(html, "og:title") || getHtmlTitle(html)
-  ) || "未命名小红书笔记";
+  )) || "未命名小红书笔记";
   const stateBody = [note.desc, note.content]
     .map((value) => typeof value === "string" ? cleanText(value, true) : "")
     .find(Boolean) ?? "";
-  const body = stateBody || cleanText(getMetaContent(html, "og:description") || getMetaContent(html, "description"), true);
-  const author = extractAuthor(note) || getMetaContent(html, "author") || "未知作者";
+  const body = stripShareSecrets(stateBody || cleanText(getMetaContent(html, "og:description") || getMetaContent(html, "description"), true));
+  const author = stripShareSecrets(extractAuthor(note) || getMetaContent(html, "author")) || "未知作者";
   const images = extractImages(note, html);
   // The title is read as a whole notice ("安全验证 - 小红书"), so a post titled 《网页显示页面不存在时怎么办》 is not one.
   // These notice rules only give a clearer message; a refresh never replaces a saved post with an Open Graph-only page.

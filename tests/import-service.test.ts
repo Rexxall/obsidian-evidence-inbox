@@ -1490,3 +1490,54 @@ it("keeps a referenced annotation when a real image request fails on refresh", a
   expect.soft(new Strings("en").joinWarnings(warnings)).toContain("Showing the previous local copy");
   expect.soft(new Strings("ja").joinWarnings(warnings)).toContain("保存済みの画像を表示しています");
 });
+
+describe("archive integrity", () => {
+  const id = "67abc1230000000012345690";
+  const url = `https://www.xiaohongshu.com/explore/${id}`;
+  const off = { template: "raw" as const, localizeImages: false, generateWithAi: false };
+  const on = { ...off, localizeImages: true };
+  const statePage = (note: Record<string, unknown>, head = "", body = "") =>
+    `<html><head>${head}</head><body>${body}<script>window.__INITIAL_STATE__=${JSON.stringify({ errorCode: 0, note: { noteDetailMap: { [id]: { note: { id, title: "合成帖", ...note } } } } })};</script></body></html>`;
+  const picture = (name: string) => ({ urlDefault: `https://sns-webpic-qc.xhscdn.com/${name}.png` });
+  class NamedPictures extends FakeHttp {
+    fail = new Set<string>();
+    constructor(public html: string) { super(); }
+    override async getText(): Promise<HttpTextResponse> { return { status: 200, headers: { "content-type": "text/html" }, text: this.html }; }
+    override async getBinary(address = ""): Promise<HttpBinaryResponse> {
+      const name = address.split("/").pop()!.replace(".png", "");
+      if (this.fail.has(name)) throw new Error("network image failure");
+      return { status: 200, headers: { "content-type": "image/png" }, arrayBuffer: new Uint8Array([0x89, 0x50, 0x4e, 0x47, ...new TextEncoder().encode(name)]).buffer };
+    }
+  }
+  const setup = () => {
+    const vault = fakeApp();
+    const http = new NamedPictures("");
+    const run = async (html: string, options: typeof off = off, settings: Record<string, unknown> = {}) => {
+      http.html = html;
+      const service = new EvidenceImportService(vault.app, normalizeSettings(settings), http);
+      const batch = await service.importPreviews(await service.preview([url]), options);
+      return batch.results[0]!;
+    };
+    const path = () => [...vault.textFiles.keys()].find((key) => key.startsWith("Evidence Inbox/小红书/"))!;
+    return { ...vault, http, run, path, text: () => vault.textFiles.get(path())!, fields: () => vault.frontmatter.get(path())! };
+  };
+
+  it("drops share parameters from links inside the post, its title and what AI is sent", async () => {
+    const shared = `${url}?xsec_token=DEMOTOKEN%3D&xsec_source=pc_share`;
+    const encoded = `https://example.com/go?to=${encodeURIComponent(shared)}&page=2`;
+    const vault = fakeApp();
+    const ai = fakeAi(() => "{}");
+    const settings = normalizeSettings({ aiEnabled: true, ai: { provider: "openai", model: "demo" } });
+    const html = statePage({ title: `看 ${shared}`, desc: `参考 ${shared}，还有 xhslink.com/a/abc?xsec_token=DEMOTOKEN 和 ${encoded}\n普通链接 https://example.com/a?key=1&b=2` });
+    const service = new EvidenceImportService(vault.app, settings, new NamedPictures(html), ai);
+    await service.importPreviews(await service.preview([url]), { template: "research", localizeImages: false, generateWithAi: true });
+    const saved = [...vault.textFiles].flat().join("\n");
+    expect(ai.calls).toHaveLength(1);
+    for (const text of [saved, JSON.stringify(ai.calls)]) {
+      expect(text).not.toContain("DEMOTOKEN");
+      expect(text).toContain("https://example.com/a?key=1&b=2");
+      expect(text).toContain("page=2");
+    }
+    expect(saved).toContain(`参考 ${url}，还有`);
+  });
+});

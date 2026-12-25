@@ -9,9 +9,9 @@ import type {
   PreviewSuccess
 } from "../types";
 import type { EvidenceInboxSettings } from "../settings";
-import { aiIsConfigured } from "../settings";
+import { aiAddressUnsafe, aiIsConfigured } from "../settings";
 import { createPlaceholderCard } from "../core/knowledge-templates";
-import { PLATFORM_BLOCK_MESSAGE, sanitizeDiagnostic, stripUrlSecrets } from "../core/security";
+import { PLATFORM_BLOCK_MESSAGE, sanitizeDiagnostic, stripUrlSecrets, UNSAFE_AI_ADDRESS } from "../core/security";
 import { UnsupportedXhsPageError, isRealText } from "../core/xhs-parser";
 import { AiKnowledgeClient, type KnowledgeAi } from "../network/ai-client";
 import { describeAiError } from "../ai/lang";
@@ -275,7 +275,7 @@ export class EvidenceImportService {
     if (!preserveKnowledgeCard && options.template !== "raw" && options.generateWithAi && !source.sample) {
       if (!this.aiClient || !aiIsConfigured(this.settings, this.ai)) {
         aiState = "failed";
-        aiError = "AI 尚未完成配置，已保留可手填模板。";
+        aiError = this.ai && aiAddressUnsafe(this.settings, this.ai) ? UNSAFE_AI_ADDRESS : "AI 尚未完成配置，已保留可手填模板。";
       } else {
         try {
           knowledgeCard = await this.aiClient.generate(source, options.template, this.settings);

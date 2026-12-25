@@ -23,3 +23,11 @@ export class Notice {
 export class Setting {}
 
 export class Scope {}
+
+export const Platform = { isDesktopApp: true };
+
+/** Tests set `globalThis.__obsidianRequestUrl` to see what would be sent; nothing goes online. */
+export function requestUrl(request: unknown): Promise<unknown> {
+  const send = (globalThis as { __obsidianRequestUrl?: (request: unknown) => Promise<unknown> }).__obsidianRequestUrl;
+  return send ? send(request) : Promise.reject(new Error("requestUrl is not available in tests"));
+}

@@ -90,6 +90,24 @@ export function stripUrlSecrets(value: string): string {
   }
 }
 
+const PAGE_LINK_QUERY = new RegExp(
+  `(?<![a-z0-9.-])((?:${[...XHS_PAGE_HOSTS].map((host) => host.replace(/\./g, "\\.")).join("|")})(?::443)?/[a-z0-9/_-]*)\\?(?=[a-z0-9_]+=)[a-z0-9_~.+/=%&;:@*$-]*[a-z0-9_~+/=%&*$-]`, "gi");
+const SHARE_PARAMETER = /([?&]|&amp;|%(?:25)*3F|%(?:25)*26)(?:(?:xsec(?:_|%(?:25)*5F)token|web(?:_|%(?:25)*5F)session)(?:=|%(?:25)*3D)(?:(?!%(?:25)*(?:26|23))[a-z0-9_~.+/=%!*$@:-])*(?<![.!:])(&amp;|&|%(?:25)*26)?)+/gi;
+
+/** Post text without the share tokens of links pasted in it: a Xiaohongshu link keeps no query, other links keep the rest. */
+export function stripShareSecrets(text: string): string {
+  return text
+    .replace(PAGE_LINK_QUERY, "$1")
+    .replace(SHARE_PARAMETER, (_match, before: string, separator: string | undefined) => {
+      const after = separator ?? "";
+      // In a link carried inside another link, only a separator of the same encoding continues the inner one.
+      const level = (mark: string) => mark.startsWith("%") ? mark.length : 0;
+      return after && level(after) === level(before) ? before : after;
+    });
+}
+
+export const UNSAFE_AI_ADDRESS = "AI 地址必须用 HTTPS，只有本机（localhost、127.0.0.1）可以用 HTTP；没有发送任何内容。";
+
 export function sanitizeDiagnostic(value: unknown, maxLength = 240): string {
   const raw = value instanceof Error
     ? value.message
@@ -107,6 +125,7 @@ export function sanitizeDiagnostic(value: unknown, maxLength = 240): string {
   return (sanitized || "Unknown error").slice(0, maxLength);
 }
 
+/** HTTPS, or HTTP to this computer: the only addresses a key and post text may be sent to. */
 export function safeAiEndpoint(value: string): URL | null {
   try {
     const url = new URL(value);

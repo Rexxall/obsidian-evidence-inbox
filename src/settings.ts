@@ -1,5 +1,6 @@
 import type { KnowledgeTemplateId } from "./types";
 import { normalizeVaultFolder } from "./core/paths";
+import { safeAiEndpoint } from "./core/security";
 import { DEFAULT_AI, readSlot, type AiServiceSlot } from "./ai/migrate";
 import type { AiClient, ModelCacheData } from "./vendor/rex-ai-kit/index";
 
@@ -79,10 +80,16 @@ function isModelCache(value: unknown): value is ModelCacheData {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** AI is switched on, the service has a key (or needs none), an address and a model. */
+/** The chosen service has an address its key and post text may not be sent to. */
+export function aiAddressUnsafe(settings: EvidenceInboxSettings, ai: Pick<AiClient, "provider">): boolean {
+  const provider = ai.provider(settings.ai);
+  return !provider.localAgent && Boolean(provider.baseUrl) && !safeAiEndpoint(provider.baseUrl);
+}
+
+/** AI is switched on, the service has a key (or needs none), a safe address and a model. */
 export function aiIsConfigured(settings: EvidenceInboxSettings, ai: Pick<AiClient, "hasKey" | "provider"> | null | undefined): boolean {
   if (!settings.aiEnabled || !ai) return false;
   const provider = ai.provider(settings.ai);
   if (provider.localAgent) return true;
-  return Boolean(provider.baseUrl && settings.ai.model.trim() && ai.hasKey(settings.ai));
+  return Boolean(provider.baseUrl && !aiAddressUnsafe(settings, ai) && settings.ai.model.trim() && ai.hasKey(settings.ai));
 }

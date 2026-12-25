@@ -1,9 +1,10 @@
 import { App, Notice, Platform, PluginSettingTab, SettingPage, apiVersion, type Setting, type SettingDefinitionItem } from "obsidian";
 import type EvidenceInboxPlugin from "../main";
-import type { EvidenceInboxSettings } from "../settings";
+import { aiAddressUnsafe, type EvidenceInboxSettings } from "../settings";
 import { KNOWLEDGE_TEMPLATES } from "../core/knowledge-templates";
 import { feedbackUrl, platformName, type FeedbackKind } from "../core/feedback";
 import { normalizeVaultFolder } from "../core/paths";
+import { UNSAFE_AI_ADDRESS } from "../core/security";
 import { AI_LANG } from "../ai/kit";
 import type { AiServiceSlot } from "../ai/migrate";
 import { renderAiSettings } from "../vendor/rex-ai-kit/settingsUI";
@@ -199,7 +200,7 @@ export class EvidenceInboxSettingTab extends PluginSettingTab {
             name: "AI 服务",
             desc: "只在你点检查、刷新或导入时联网。",
             displayValue: () => `${this.owner.ai.provider(settings.ai).name} · ${settings.ai.model || "—"}`,
-            status: () => (this.owner.ai.hasKey(settings.ai) ? null : "warning"),
+            status: () => (this.owner.ai.hasKey(settings.ai) && !aiAddressUnsafe(settings, this.owner.ai) ? null : "warning"),
             page: () => new AiServicePage(this),
             visible: aiOn
           },
@@ -259,6 +260,9 @@ class AiServicePage extends SettingPage {
     this.ui?.destroy();
     el.empty();
     el.addClass("evidence-inbox-settings", "ap", "ap-settings");
+    const unsafe = el.createDiv({ cls: "setting-item-description mod-warning", text: UNSAFE_AI_ADDRESS });
+    const checkAddress = () => { unsafe.toggle(aiAddressUnsafe(this.tab.owner.settings, this.tab.owner.ai)); };
+    checkAddress();
     this.ui = renderAiSettings(el, {
       app: this.tab.app,
       client: this.tab.owner.ai,
@@ -269,7 +273,10 @@ class AiServicePage extends SettingPage {
       heading: false,
       privateContent: true,
       allowLocalAgents: true,
-      onChange: (slot) => this.tab.saveAi(slot)
+      onChange: async (slot) => {
+        await this.tab.saveAi(slot);
+        checkAddress();
+      }
     });
     this.stopGroups?.();
     this.stopGroups = watchSettingGroups(el);

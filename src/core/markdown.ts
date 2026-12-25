@@ -218,11 +218,11 @@ export function renderManagedBlock(input: WriteNoteInput): string {
     "",
     warnings.length ? ["> [!warning] 需要留意", ...warnings.map((warning) => `> - ${safeSourceText(warning)}`)].join("\n") : "",
     "",
-    "## 原始内容",
+    BODY_HEADING,
     "",
     safeSourceText(source.body) || "（未提取到正文，请打开原帖核对）",
     "",
-    "## 原始图片",
+    IMAGES_HEADING,
     "",
     renderImages(input),
     MANAGED_END
@@ -261,12 +261,19 @@ export function renderNewNote(input: WriteNoteInput, cssClass = ""): string {
 export interface MergeManagedResult {
   content: string;
   replaced: boolean;
+  /** Some text the reader had marked is gone from the post: the earlier source text now stands below the region. */
+  keptEarlier?: boolean;
 }
 
 function occurrences(content: string, marker: string): number[] {
   const found: number[] = [];
   for (let at = content.indexOf(marker); at >= 0; at = content.indexOf(marker, at + 1)) found.push(at);
   return found;
+}
+
+/** A marker the plugin wrote stands alone on its line; one inside a sentence, inline code or a list is quoted text. */
+function aloneOnLine(content: string, start: number, marker: string): boolean {
+  return (start === 0 || /[\r\n]/.test(content[start - 1]!)) && /^[ \t]*(?:[\r\n]|$)/.test(content.slice(start + marker.length));
 }
 
 /** Count all markers first. A lone quoted pair is still unsafe when its opening fence has not closed. */
@@ -285,7 +292,7 @@ function insideFence(before: string): boolean {
 /**
  * The source region, or null; a refresh then skips the note and reports a conflict. As in 0.5.0, the region is
  * replaced only when the whole note, code blocks included, has exactly one start and one end marker, in that order,
- * with no other region inside. A marker quoted anywhere else (a code block, a callout) therefore skips the refresh:
+ * each alone on its line, with no other region inside. A marker quoted anywhere else (a code block, a callout) therefore skips the refresh:
  * the safe direction, since nothing the user wrote can be written over. Line endings do not matter: the markers
  * contain no line break and are counted as they are.
  */
@@ -295,7 +302,7 @@ export function managedRegion(content: string): { start: number; end: number } |
   if (starts.length !== 1 || ends.length !== 1) return null;
   const start = starts[0]!;
   const end = ends[0]!;
-  if (end < start) return null;
+  if (end < start || !aloneOnLine(content, start, MANAGED_START) || !aloneOnLine(content, end, MANAGED_END)) return null;
   const before = content.slice(0, start);
   if (insideFence(before) || /(?:^|\n)[ \t]*>[^\n]*$/.test(before)) return null;
   if (before.lastIndexOf(USER_START) > before.lastIndexOf(USER_END) ||
@@ -305,7 +312,95 @@ export function managedRegion(content: string): { start: number; end: number } |
   return { start, end };
 }
 
-export function mergeManagedBlock(existingContent: string, nextManagedBlock: string): MergeManagedResult {
+const BODY_HEADING = "## 原始内容";
+export const IMAGES_HEADING = "## 原始图片";
+export const EARLIER_SOURCE_HEADING = "## 刷新前的来源区";
+
+const BLOCK_ID = /(?:^|\s+)\^[A-Za-z0-9-]+\s*$/;
+/** Highlights, block IDs and picture sizes: the plugin writes none of these anywhere in the region. */
+const MARK_ANYWHERE = /(?<!\\)==[^\s=](?:.*?[^\s=])?==|(?:^|\s)\^[A-Za-z0-9-]+\s*$|!\[\[[^\]|]+\|/;
+/** In the post text also what `safeSourceText` always escapes (links, code, comments, HTML), and bold or struck text. */
+const MARK_IN_BODY = /(?<!\\)(?:\*\*\S.*?\*\*|~~\S.*?~~|\[\[|\[\^|\]\(|`|%%)|<[a-z!/]/i;
+
+/** A line without the marks a reader can add, to find the same text again after a refresh. */
+function unmarked(line: string): string {
+  return line
+    .replace(BLOCK_ID, "")
+    .replace(/(?<!\\)%%.*?(?<!\\)%%/g, "")
+    .replace(/!\[\[([^\]|]+)\|[^\]]*\]\]/g, "![[$1]]")
+    .replace(/(?<![\\!])\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]/g, "$1")
+    .replace(/(?<!\\)\[\^[^\]]+\]/g, "")
+    .replace(/(?<![\\!])\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<\/?[a-z][^>]*>/gi, "")
+    .replace(/(?<!\\)(?:==|\*\*|~~|`)/g, "")
+    // 0.4.1 escaped every punctuation mark.
+    .replace(/\\([!-/:-@[-`{-~])/g, "$1")
+    .trimEnd();
+}
+
+/**
+ * What the reader marked in the old region, carried over to the same text in the new one. When a marked line is no
+ * longer in the post, `earlier` holds the whole old source text, so nothing marked is lost and its block IDs still work.
+ */
+function carryMarks(oldRegion: string, nextBlock: string): { block: string; earlier: string } {
+  const old = oldRegion.split(/\r\n?|\n/);
+  const next = nextBlock.split("\n");
+  const plainOld = old.map(unmarked);
+  const plainNext = next.map(unmarked);
+  const bodyStart = old.findIndex((line) => line.trim() === BODY_HEADING);
+  const bodyEnd = old.findLastIndex((line) => line.trim() === IMAGES_HEADING);
+  const inBody = (index: number) => bodyStart >= 0 && index > bodyStart && (bodyEnd < bodyStart || index < bodyEnd);
+  const target = (index: number): number => {
+    const text = plainOld[index]!;
+    if (!text) return -1;
+    const places = plainNext.flatMap((line, at) => line === text ? [at] : []);
+    // With one of several equal lines gone, which one is left is a guess.
+    if (places.length !== plainOld.filter((line) => line === text).length) return -1;
+    return places[plainOld.slice(0, index).filter((line) => line === text).length]!;
+  };
+  // Marks that open on one line and close on a later one move together or not at all.
+  const spans = new Map<number, [number, number]>();
+  const text = old.join("\n");
+  for (const match of text.matchAll(/(?<!\\)(==|\*\*|~~)(?=[^\s=*~])((?:(?!\1|\n[ \t]*\n)[\s\S])*)\1/g)) {
+    const from = text.slice(0, match.index).split("\n").length - 1;
+    const to = from + match[0].split("\n").length - 1;
+    for (let index = from; to > from && index <= to; index += 1) spans.set(index, [from, to]);
+  }
+  const added = new Map<number, string>();
+  const carried = new Set<number>();
+  let firstLost = -1;
+  old.forEach((line, index) => {
+    const span = spans.get(index);
+    if (!span && !MARK_ANYWHERE.test(line) && !(inBody(index) && MARK_IN_BODY.test(line))) return;
+    // An ID on its own line names the block above it.
+    const ownLine = /^\s*\^/.test(line);
+    let owner = index;
+    if (ownLine) do owner -= 1; while (owner >= 0 && !old[owner]!.trim());
+    const at = owner < 0 ? -1 : target(owner);
+    const whole = !span || Array.from({ length: span[1] - span[0] + 1 }, (_, step) => target(span[0] + step))
+      .every((place, step) => place >= 0 && place === at - index + span[0] + step);
+    if (at < 0 || !whole) {
+      if (firstLost < 0) firstLost = index;
+      return;
+    }
+    carried.add(index);
+    if (ownLine) added.set(at, `\n\n${line.trim()}`);
+    else next[at] = line;
+  });
+  const block = next.map((line, index) => `${line}${added.get(index) ?? ""}`).join("\n");
+  if (firstLost < 0) return { block, earlier: "" };
+  const earlier = old.slice(Math.min(Math.max(bodyStart, 0), firstLost))
+    .filter((line) => ![BODY_HEADING, IMAGES_HEADING].includes(line.trim()));
+  // A block ID that moved to the new text must not name two blocks.
+  const moved = new Set([...carried].flatMap((index) => old[index]!.match(BLOCK_ID)?.[0].trim() ?? []));
+  return {
+    block,
+    earlier: earlier.map((line) => moved.has(line.match(BLOCK_ID)?.[0].trim() ?? "") ? line.replace(BLOCK_ID, "") : line).join("\n").trim()
+  };
+}
+
+/** `refreshedAt` dates the earlier source text, when some of it has to be kept. */
+export function mergeManagedBlock(existingContent: string, nextManagedBlock: string, refreshedAt = ""): MergeManagedResult {
   const region = managedRegion(existingContent);
   if (!region) return { content: existingContent, replaced: false };
   const { start, end } = region;
@@ -315,9 +410,14 @@ export function mergeManagedBlock(existingContent: string, nextManagedBlock: str
   const block = heading && nextManagedBlock.startsWith(`${MANAGED_START}\n`) && !nextManagedBlock.includes(`\n${heading}\n`)
     ? `${MANAGED_START}\n${heading}\n\n${nextManagedBlock.slice(MANAGED_START.length + 1)}`
     : nextManagedBlock;
+  const { block: marked, earlier } = carryMarks(existingContent.slice(start + MANAGED_START.length, end), block);
+  const kept = earlier
+    ? `\n\n${EARLIER_SOURCE_HEADING}${refreshedAt ? `（${localDateTime(refreshedAt)}）` : ""}\n\n你标注过的句子在新正文里找不到了，所以把刷新前的原文留在这里；不需要可以删掉。\n\n${earlier}`
+    : "";
   return {
-    content: `${existingContent.slice(0, start)}${block}${existingContent.slice(afterEnd)}`,
-    replaced: true
+    content: `${existingContent.slice(0, start)}${marked}${kept}${existingContent.slice(afterEnd)}`,
+    replaced: true,
+    ...(earlier ? { keptEarlier: true } : {})
   };
 }
 

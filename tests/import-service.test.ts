@@ -1522,6 +1522,86 @@ describe("archive integrity", () => {
     return { ...vault, http, run, path, text: () => vault.textFiles.get(path())!, fields: () => vault.frontmatter.get(path())! };
   };
 
+  it("keeps handwriting between two markers quoted as inline code", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "正文一" }));
+    const front = x.text().match(/^---\n[\s\S]*?\n---/)![0];
+    const mine = `${front}\n\n起点是 \`${MANAGED_START}\`\n这是我自己写的说明。\n终点是 \`${MANAGED_END}\`\n`;
+    x.textFiles.set(x.path(), mine);
+    expect((await x.run(statePage({ desc: "正文二" }))).outcome).toBe("skipped");
+    expect(x.text()).toBe(mine);
+  });
+
+  it("does not write one post into another's note when a sync swaps the file first", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "A 正文" }));
+    const other = x.text().replaceAll(id, "67abc1230000000012345691").replace("A 正文", "B 正文");
+    x.setProcessInterleave(() => other);
+    const result = await x.run(statePage({ desc: "A 新正文" }));
+    expect(result.outcome).toBe("skipped");
+    expect(x.text()).toBe(other);
+  });
+
+  it("leaves the properties of another post alone when the swap lands between the two writes", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "A 正文" }));
+    const process = x.app.fileManager.processFrontMatter.bind(x.app.fileManager);
+    const other = { evidence_source_id: "67abc1230000000012345691", source_author: "B 作者" };
+    x.app.fileManager.processFrontMatter = async (file, change) => {
+      x.frontmatter.set(file.path, { ...other });
+      await process(file, change);
+    };
+    expect((await x.run(statePage({ desc: "A 新正文" }))).outcome).toBe("skipped");
+    expect(x.fields()).toEqual(other);
+  });
+
+  it.each([
+    ["CRLF", (note: string) => note.replace(/\n/g, "\r\n")],
+    ["an unquoted ID", (note: string) => note.replace(`"${id}"`, id)],
+    ["a comment after the ID", (note: string) => note.replace(`"${id}"`, `'${id}' # 编号`)]
+  ])("still refreshes a note saved with %s", async (_name, change) => {
+    const x = setup();
+    await x.run(statePage({ desc: "旧正文" }));
+    x.textFiles.set(x.path(), change(x.text()));
+    expect((await x.run(statePage({ desc: "新正文" }))).outcome).toBe("updated");
+    expect(x.text()).toContain("新正文");
+  });
+
+  it("keeps highlights and block IDs on text the post still has", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "第一句[注]\n第二句\n第三句" }));
+    x.textFiles.set(x.path(), x.text().replace("第一句", "==第一句==").replace("第二句", "第二句 ^key").replace("第三句", "**第三**句"));
+    const result = await x.run(statePage({ desc: "新开头\n第一句[注]\n第二句\n第三句" }));
+    expect(result.outcome).toBe("updated");
+    expect(x.text()).toContain("新开头\n==第一句==\\[注\\]\n第二句 ^key\n**第三**句");
+    expect(x.text()).not.toContain("刷新前的来源区");
+  });
+
+  it("keeps the old source text below the region when marked text is gone from the post", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "价格 3000\n第二句" }));
+    x.textFiles.set(x.path(), x.text().replace("价格 3000", "==价格 3000== ^price").replace("第二句", "第二句 ^key"));
+    const result = await x.run(statePage({ desc: "价格 5000\n第二句" }));
+    expect(result.outcome).toBe("updated");
+    expect(result.warnings.join()).toContain("刷新前的来源区");
+    const [region, after] = x.text().split(MANAGED_END) as [string, string];
+    expect(region).toContain("价格 5000\n第二句 ^key");
+    expect(region).not.toContain("价格 3000");
+    expect(after).toContain("==价格 3000== ^price");
+    expect(after.match(/\^key/g)).toBeNull();
+    const again = await x.run(statePage({ desc: "价格 5000\n第二句" }));
+    expect(again.warnings.join()).not.toContain("刷新前的来源区");
+    expect(x.text().match(/刷新前的来源区/g)).toHaveLength(1);
+  });
+
+  it("adds nothing when a changed post was never marked", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "旧正文 [a](b) `c` a^b", imageList: [picture("AAA")] }));
+    await x.run(statePage({ desc: "新正文", imageList: [picture("AAA")] }));
+    expect(x.text()).not.toContain("刷新前的来源区");
+    expect(x.text()).not.toContain("旧正文");
+  });
+
   it("drops share parameters from links inside the post, its title and what AI is sent", async () => {
     const shared = `${url}?xsec_token=DEMOTOKEN%3D&xsec_source=pc_share`;
     const encoded = `https://example.com/go?to=${encodeURIComponent(shared)}&page=2`;

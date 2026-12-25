@@ -32,7 +32,11 @@ export interface WriteResult {
   outcome: ImportOutcome;
   path?: string;
   reason?: string;
+  warnings?: string[];
 }
+
+const SOURCE_CHANGED = "写入前这篇笔记换成了别的来源（多半是同步）；没有写入，请重新导入。";
+const EARLIER_KEPT = "你标注过的句子在新正文里找不到了；刷新前的原文留在来源区下面的“刷新前的来源区”。";
 
 export interface ExistingSourceNote {
   file: TFile;
@@ -41,15 +45,22 @@ export interface ExistingSourceNote {
 
 /** The evidence_source_id of a note the metadata cache has not indexed yet. */
 function sourceFrontmatter(content: string): { evidence_source_id?: string } | undefined {
-  const block = content.match(/^---\r?\n([\s\S]*?)\r?\n---/u)?.[1];
-  const raw = block?.match(/^evidence_source_id\s*:\s*(.+)$/mu)?.[1]?.trim();
+  const block = content.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---/u)?.[1];
+  const raw = block?.match(/^["']?evidence_source_id["']?\s*:\s*(.+)$/mu)?.[1]?.replace(/\s+#.*$/u, "").trim();
   if (!raw) return undefined;
+  // Digits only, without quotes: reading it as a number would round it.
+  if (/^\d+$/.test(raw)) return { evidence_source_id: raw };
   try {
     const parsed: unknown = JSON.parse(raw);
     return { evidence_source_id: typeof parsed === "string" || typeof parsed === "number" ? String(parsed) : "" };
   } catch {
     return { evidence_source_id: raw.replace(/^['"]|['"]$/g, "") };
   }
+}
+
+function isSource(frontmatter: Record<string, unknown> | undefined, sourceId: string): boolean {
+  const id = frontmatter?.evidence_source_id;
+  return (typeof id === "string" || typeof id === "number") && String(id).trim().toLowerCase() === sourceId.toLowerCase();
 }
 
 function frontmatterTags(value: unknown): string[] {
@@ -164,11 +175,19 @@ export class EvidenceVaultWriter {
     const existing = await this.findBySourceId(input.source.sourceId);
     if (existing) {
       let replaced = false;
+      let sameSource = true;
+      let keptEarlier = false;
+      // Checked on the text being replaced: a sync can put another post's note at this path after the lookup.
       await this.app.vault.process(existing, (current) => {
-        const merged = mergeManagedBlock(current, renderManagedBlock(input));
+        sameSource = isSource(sourceFrontmatter(current), input.source.sourceId);
+        if (!sameSource) return current;
+        const merged = mergeManagedBlock(current, renderManagedBlock(input), input.source.capturedAt);
         replaced = merged.replaced;
+        keptEarlier = merged.keptEarlier === true;
         return merged.content;
       });
+      if (!sameSource) return { outcome: "skipped", path: existing.path, reason: SOURCE_CHANGED };
+      const warnings = keptEarlier ? [EARLIER_KEPT] : [];
       if (!replaced) {
         return {
           outcome: "skipped",
@@ -178,6 +197,8 @@ export class EvidenceVaultWriter {
       }
       try {
         await this.app.fileManager.processFrontMatter(existing, (frontmatter: Record<string, unknown>) => {
+          sameSource = isSource(frontmatter, input.source.sourceId);
+          if (!sameSource) return;
           const currentTags = frontmatterTags(frontmatter.tags);
           const previousTemplate = frontmatter.knowledge_template;
           const previousAiState = frontmatter.ai_status;
@@ -209,11 +230,13 @@ export class EvidenceVaultWriter {
         return {
           outcome: "partial",
           path: existing.path,
+          warnings,
           reason: `来源区已刷新，但 YAML 状态更新失败；重试可修复：${sanitizeDiagnostic(error)}`
         };
       }
+      if (!sameSource) return { outcome: "skipped", path: existing.path, reason: SOURCE_CHANGED };
       this.sourceIndex.set(input.source.sourceId.toLowerCase(), existing);
-      return { outcome: resultOutcome(input, "updated"), path: existing.path };
+      return { outcome: resultOutcome(input, "updated"), path: existing.path, warnings };
     }
 
     const path = await this.plannedPathIfFree(input) ?? await this.availablePath(input.source.title, input.source.sourceId);

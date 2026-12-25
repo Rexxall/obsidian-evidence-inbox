@@ -81,6 +81,7 @@ Only archive content you are entitled to keep, and keep the source link.
 - Page data comes from the public page's embedded state, parsed as data (page scripts are never run); if that is missing, Open Graph tags are used and the note is marked `partial`.
 - Each note carries a stable 24-character source ID (`evidence_source_id`), used for duplicate detection. The file is named after the post title; a different post with the same title gets `-2`.
 - The note body has three regions: plugin-managed source text, a knowledge card that becomes yours once created, and **My notes**, which is always yours.
+- Highlights, block IDs and other formatting you add to the source text stay on the same line after a refresh. If that line is gone from the post, the earlier text is kept below the source region under `刷新前的来源区`. Plain words typed into the source region are still replaced; write those in **My notes**.
 - If an image download fails, the import is marked `partial`. The note keeps the local image already linked in the source region if it still exists. Otherwise it keeps the remote link without query parameters. Import again with image downloads on to retry.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
@@ -298,6 +299,8 @@ source_tags: ["来源原始标签"]
 
 如果发现同源旧笔记却没有管理标记，预览会标为冲突并默认排除；插件不会下载图片、调用 AI 或修改文件。重复导入受管笔记时，知识卡与用户笔记保持原样，知识卡/AI 选项只对新建笔记生效。
 
+你在来源区加的高亮、块编号等标注，刷新后跟着原句保留；原句已经不在新正文里时，刷新前的原文会留在来源区下面的“刷新前的来源区”。直接在来源区里打的普通文字仍会被替换，请写在“我的笔记”里。
+
 ## 可选 AI 与隐私
 
 AI 默认关闭。可选 OpenAI、Anthropic、Gemini、DeepSeek、通义千问、Kimi、智谱、硅基流动、OpenRouter、本机的 Ollama 和 LM Studio、任意 OpenAI 兼容服务，以及本机装好的 Claude Code 和 Codex。在设置里打开 AI、选好服务并有可用的密钥后，导入弹窗才允许启用 AI。“检查”会列出这把密钥能用的模型，服务商提供时还显示余额。
@@ -386,7 +389,7 @@ pnpm run build
 - 1〜10 件をまとめて貼り、保存前にプレビューで確認します。貼ったリンクごとに、取り込めるか・取り込めない理由がすぐ表示されます。
 - ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク・保存日時）を置きます。
 - **0.5.0 からノートの形式が変わりました**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** 0.6.0 からは、更新しても既存ノートの ISO 形式の日付と `source_title` はそのまま残ります。 Dataview や Bases では、日付を文字列ではなく日付として比べてください。
-- 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
+- 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。出典の欄に付けたハイライトやブロック ID は同じ文に残り、その文が投稿からなくなったときは、以前の本文を欄の下の「刷新前的来源区」に残します。欄に直接書いた普通の文字は置き換わるので、メモは「我的笔记」に書いてください。
 - 画像のダウンロードに失敗すると、取り込み結果は「一部完了」（`partial`）になります。出典欄で参照していた画像が保管庫に残っていれば、その画像を引き続き表示します。なければ、元のリンクからクエリパラメーターを除いて保存します。「画像を保管庫に保存」をオンにしてもう一度取り込むと、再試行できます。
 - 手元にリンクがなくても、取り込み画面かクイックスタートの「サンプルで試す」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。クイックスタートは取り込み画面の「使い方」、コマンド「クイックスタートを開く」、設定の最初の行から開けます。
 - 取り込み画面、クイックスタート、リボン、コマンドは Obsidian の言語（日本語・中国語・英語）に合わせて表示します。設定、保存されるノート、取り込みレポートは中国語です。

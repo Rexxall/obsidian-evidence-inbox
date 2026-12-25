@@ -538,10 +538,67 @@ describe("share tokens in post text", () => {
   });
 });
 
+describe("marks a reader adds to the source region", () => {
+  const region = async (body: string) => {
+    const { MANAGED_START, MANAGED_END } = await import("../src/core/markdown");
+    return `${MANAGED_START}\n## 原始内容\n\n${body}\n\n## 原始图片\n\n（公开页面未提供可归档图片）\n${MANAGED_END}`;
+  };
+  const refresh = async (marked: string, next: string, eol = "\n") => {
+    const { mergeManagedBlock } = await import("../src/core/markdown");
+    return mergeManagedBlock(`---\na: 1\n---\n\n${await region(marked)}\n`.replace(/\n/g, eol), await region(next));
+  };
+
+  it.each(["\n", "\r\n"])("carries marks over whatever the line ending (%j)", async (eol) => {
+    const merged = await refresh("==甲== ^a\n乙", "乙\n甲", eol);
+    expect(merged.content.replace(/\r\n/g, "\n")).toContain("乙\n==甲== ^a");
+    expect(merged.keptEarlier).toBeUndefined();
+  });
+
+  it("keeps an ID on its own line under the same paragraph", async () => {
+    const merged = await refresh("甲\n\n^a\n\n乙", "新\n\n甲\n\n乙");
+    expect(merged.content).toContain("甲\n\n^a\n\n乙");
+    expect(merged.keptEarlier).toBeUndefined();
+  });
+
+  it("keeps the mark on the right one of two equal lines", async () => {
+    expect((await refresh("同一句\n==同一句==", "同一句\n同一句")).content).toContain("同一句\n==同一句==");
+  });
+
+  it("carries a highlight over two lines, or keeps the old text when one of them is gone", async () => {
+    expect((await refresh("==甲\n乙==\n丙", "新\n甲\n乙\n丙")).content).toContain("新\n==甲\n乙==\n丙");
+    const gone = await refresh("==甲\n乙==", "甲\n新");
+    expect(gone.keptEarlier).toBe(true);
+    expect(gone.content).toContain("甲\n新\n\n## 原始图片");
+    expect(gone.content.split("## 刷新前的来源区")[1]).toContain("==甲\n乙==");
+  });
+
+  it("keeps the old text instead of guessing when the number of equal lines changed", async () => {
+    const merged = await refresh("==甲==\n甲", "甲");
+    expect(merged.keptEarlier).toBe(true);
+    expect(merged.content.split("## 原始图片")[0]).not.toContain("==甲==");
+  });
+
+  it("keeps a mark on the author line when that line changed", async () => {
+    const { mergeManagedBlock, MANAGED_START } = await import("../src/core/markdown");
+    const withAuthor = async (author: string) => (await region("甲")).replace(MANAGED_START, `${MANAGED_START}\n> ${author}`);
+    const merged = mergeManagedBlock(await withAuthor("旧作者 ^by"), await withAuthor("新作者"));
+    expect(merged.keptEarlier).toBe(true);
+    expect(merged.content.split("## 刷新前的来源区")[1]).toContain("旧作者 ^by");
+  });
+
+  it("does not take a divider or escaped signs in the post for a mark", async () => {
+    const merged = await refresh("=====\n\\[a\\] \\^b \\`c\\`", "全新的正文");
+    expect(merged.keptEarlier).toBeUndefined();
+    expect(merged.content).not.toContain("=====");
+  });
+});
+
 it("says the new refresh messages in every interface language", async () => {
   const { Strings } = await import("../src/ui/i18n");
   const { UNSAFE_AI_ADDRESS } = await import("../src/core/security");
   for (const text of [
     UNSAFE_AI_ADDRESS,
+    "写入前这篇笔记换成了别的来源（多半是同步）；没有写入，请重新导入。",
+    "你标注过的句子在新正文里找不到了；刷新前的原文留在来源区下面的“刷新前的来源区”。",
   ]) expect(new Strings("en").diagnostic(text).replace("“刷新前的来源区”", "")).not.toMatch(/[\u4e00-\u9fff]/);
 });

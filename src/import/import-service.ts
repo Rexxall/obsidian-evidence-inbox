@@ -306,6 +306,7 @@ export class EvidenceImportService {
     const written = await this.writer.writeNote(writeInput);
     const warnings = [
       ...source.warnings,
+      ...(written.warnings ?? []),
       ...mediaWarnings,
       ...source.images.flatMap((image) => image.downloadError ? [image.downloadError] : []),
       ...(aiError ? [aiError] : [])

@@ -1303,6 +1303,30 @@ describe("archive refresh safeguards", () => {
     });
   }
 
+  it("protects the archive from an error page whose class has no quotes", async () => {
+    const { app, textFiles } = fakeApp();
+    const item = preview(source(id, true));
+    const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp()).importPreviews([item], options);
+    const before = textFiles.get(first.results[0]!.path!);
+    const state = { errorCode: 0, note: { noteDetailMap: { [id]: { note: { id, title: "原始标题", desc: "", content: "页面不存在，请检查链接后重试" } } } } };
+    const http = new FixedPageHttp(`<title>原始标题</title><div class=error-page>页面不存在</div><script>window.__INITIAL_STATE__=${JSON.stringify(state)};</script>`);
+    const service = new EvidenceImportService(app, normalizeSettings({}), http);
+    await service.importPreviews(await service.preview([item.inputUrl]), options);
+    expect(textFiles.get(first.results[0]!.path!)).toBe(before);
+  });
+
+  it("still updates a post whose page carries a captcha box in a hidden parent", async () => {
+    const { app, textFiles } = fakeApp();
+    const item = preview(source(id, true));
+    const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp()).importPreviews([item], options);
+    const note = { id, title: "原始标题", desc: "作者后来补充的新内容，写了三个步骤。" };
+    const state = { errorCode: 0, note: { noteDetailMap: { [id]: { note } } } };
+    const http = new FixedPageHttp(`<title>原始标题</title><div hidden><div class="captcha-container"></div></div><script>window.__INITIAL_STATE__=${JSON.stringify(state)};</script>`);
+    const service = new EvidenceImportService(app, normalizeSettings({}), http);
+    await service.importPreviews(await service.preview([item.inputUrl]), options);
+    expect(textFiles.get(first.results[0]!.path!)).toContain("作者后来补充的新内容");
+  });
+
   it("rejects a platform error before saving a first post from fallback text", async () => {
     const { app, frontmatter } = fakeApp();
     const note = { id, title: "原始标题", desc: "", content: "请登录后重试（错误码 300012）" };

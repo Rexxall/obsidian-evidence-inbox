@@ -185,8 +185,8 @@ function errorPageStructure(html: string): "error" | "login-dialog" | undefined 
   let loginDialog = false;
   for (const [tag] of html.matchAll(/<[a-z][^<>]*>/gi)) {
     if (/\shidden(?:\s|=|>)|\sstyle\s*=\s*["'][^"']*\bdisplay\s*:\s*none\b/i.test(tag)) continue;
-    for (const match of tag.matchAll(/\s(?:id|class)\s*=\s*["']([^"']*)["']/gi)) {
-      for (const token of match[1]!.toLowerCase().split(/\s+/)) {
+    for (const match of tag.matchAll(/\s(?:id|class)\s*=\s*(?:["']([^"']*)["']|([^\s"'>]+))/gi)) {
+      for (const token of (match[1] ?? match[2]!).toLowerCase().split(/\s+/)) {
         if (token === "login-container") loginDialog = true;
         else if (ERROR_PAGE_TOKENS.has(token)) return "error";
       }
@@ -324,15 +324,16 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const state = extractInitialState(html);
   if (hasErrorCode(state)) throw new UnsupportedXhsPageError("小红书返回了验证、登录或不可用页面。");
   const candidate = selectNote(state, requestedNoteId);
-  // A real post can include a login dialog. An error or verification page must never replace its text.
+  // A real post can include a login dialog or an unused captcha box. When its own text is missing, an error or
+  // verification page must never stand in for it.
   const structure = errorPageStructure(html);
   const isNotice = (text: string) => isNoticeText(text, DELETED_NOTICE) ||
     isNoticeText(text, CHALLENGE_NOTICE) && !isNoticeText(text, WEAK_NOTICE);
-  const strongNotice = structure === "error" || [getHtmlTitle(html), getMetaContent(html, "og:title"),
+  const strongNotice = structure === "error" && !isRealText(candidate?.note.desc) || [getHtmlTitle(html), getMetaContent(html, "og:title"),
     asString(candidate?.note.title) || asString(candidate?.note.displayTitle),
     asString(candidate?.note.desc) || asString(candidate?.note.content)]
     .some(isNotice);
-  const pageNotice = strongNotice || isNotice(getMetaContent(html, "og:description")) || structure === "login-dialog";
+  const pageNotice = strongNotice || isNotice(getMetaContent(html, "og:description")) || structure !== undefined;
   // Post data: real words, or real post media on a page that does not say it is a notice. Media fields alone never
   // outweigh such a page; IDs, a type, empty users or placeholder addresses are what error shells carry too.
   const candidateNote = candidate?.note ?? {};

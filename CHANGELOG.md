@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.1
+
+- **An error or verification page never replaces a saved post.** Importing a post again while Xiaohongshu shows such a page leaves its text and pictures alone, and such a page is not saved as a new post.
+- **A failed picture refresh keeps the old picture** and is reported as partial, with the retry button, instead of as a success. A picture you annotated is not replaced; the report says the picture on the page differs.
+- **Only the post's own pictures are embedded.** With picture downloads off, a file of yours with a similar name is no longer picked up.
+- The source region is not replaced when its markers sit inside a quote, a code block or your own notes.
+- A publication time already in the note is kept when the page leaves it out. Spaces at the start of the first line are kept.
+- The quick start's button goes back to your draft in Japanese too.
+- **Errors from Claude Code, Codex and Antigravity (agy) no longer show keys or passwords** that the program printed. An agy run that ends without a full answer now fails with a clear message instead of being used.
+
 ## 0.6.0
 
 - **Antigravity (agy) answers come back whole, and leftovers are shown.** The full answer from agy's final line is used instead of the pieces streamed before it; an answer that arrives just before the time limit is kept even if cleanup runs past it; and when agy keeps a copy of a request (no conversation id came back, or deleting it failed), a notice says so with the command to remove it, instead of only the developer console.

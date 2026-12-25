@@ -81,6 +81,7 @@ Only archive content you are entitled to keep, and keep the source link.
 - Page data comes from the public page's embedded state, parsed as data (page scripts are never run); if that is missing, Open Graph tags are used and the note is marked `partial`.
 - Each note carries a stable 24-character source ID (`evidence_source_id`), used for duplicate detection. The file is named after the post title; a different post with the same title gets `-2`.
 - The note body has three regions: plugin-managed source text, a knowledge card that becomes yours once created, and **My notes**, which is always yours.
+- If an image download fails, the import is marked `partial`. The note keeps the local image already linked in the source region if it still exists. Otherwise it keeps the remote link without query parameters. Import again with image downloads on to retry.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
@@ -311,7 +312,7 @@ AI 输出始终标为“待核验”。它不是事实核验，也不会把平�
 | `skipped` | 为保护现有用户内容而没有写入 |
 | `failed` | 该条没有形成可用来源笔记；同批其他条目继续 |
 
-图片失败会保留去掉查询参数的公开远程引用，下一次导入同一来源时会重新尝试本地化。AI 失败会留下受保护的可手填模板。
+图片下载失败时，导入结果为 `partial`。来源区原先引用的本地图片仍在时，笔记会继续显示旧图，否则保留去掉查询参数的远程链接。开启“本地化图片”后再次导入即可重试。AI 失败会留下受保护的可手填模板。
 
 预览和导入进度页都可取消。取消或停用插件会中止页面/媒体请求并阻止后续条目开始；对 Obsidian 原生接口无法撤销的在途 AI 请求会立即停止等待并忽略结果。已经完成写入的条目不会回滚。
 
@@ -382,6 +383,7 @@ pnpm run build
 - ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク・保存日時）を置きます。
 - **0.5.0 からノートの形式が変わりました**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** 0.6.0 からは、更新しても既存ノートの ISO 形式の日付と `source_title` はそのまま残ります。 Dataview や Bases では、日付を文字列ではなく日付として比べてください。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。
+- 画像のダウンロードに失敗すると、取り込み結果は「一部完了」（`partial`）になります。出典欄で参照していた画像が保管庫に残っていれば、その画像を引き続き表示します。なければ、元のリンクからクエリパラメーターを除いて保存します。「画像を保管庫に保存」をオンにしてもう一度取り込むと、再試行できます。
 - 手元にリンクがなくても、取り込み画面かクイックスタートの「サンプルで試す」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。クイックスタートは取り込み画面の「使い方」、コマンド「クイックスタートを開く」、設定の最初の行から開けます。
 - 取り込み画面、クイックスタート、リボン、コマンドは Obsidian の言語（日本語・中国語・英語）に合わせて表示します。設定、保存されるノート、取り込みレポートは中国語です。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。

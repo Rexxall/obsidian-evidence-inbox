@@ -470,6 +470,7 @@ describe("page and guide regressions", () => {
 
   it.each([
     ["zh", "返回", "稍后再说"],
+    ["ja", "戻って直す", "あとで"],
     ["en", "Back", "Later"]
   ])("labels the guide dismissal Back only with a draft (%s)", (lang, back, later) => {
     vi.stubGlobal("__obsidianLanguage", lang);

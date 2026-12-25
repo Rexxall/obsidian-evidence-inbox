@@ -10,6 +10,7 @@ import { parseXhsPage } from "../src/core/xhs-parser";
 import { MANAGED_END, MANAGED_START, USER_END, USER_START } from "../src/core/markdown";
 import { SAMPLE_IMAGE_URLS, SAMPLE_NOTE_ID, SAMPLE_PAGE_HTML, SAMPLE_URL, SampleHttpGateway } from "../src/core/sample";
 import { MediaDownloader } from "../src/network/media-downloader";
+import { Strings } from "../src/ui/i18n";
 import { AiError, resolveProvider, type CompleteOptions } from "../src/vendor/rex-ai-kit/index";
 
 /** Stands in for the shared AI client: a key is present, replies come from `reply`. */
@@ -85,6 +86,10 @@ function fakeApp(cacheEnabled = true, blockedFolder = ""): {
       return file;
     },
     modifyBinary: async (file: FakeFile, content: ArrayBuffer) => { binaryFiles.set(file.path, content); },
+    delete: async (file: FakeFile) => {
+      binaryFiles.delete(file.path);
+      fileObjects.delete(file.path);
+    },
     readBinary: async (file: FakeFile) => binaryFiles.get(file.path) ?? new ArrayBuffer(0),
     getAbstractFileByPath: (path: string) => fileObjects.get(path) ?? null,
     read: async (file: FakeFile) => textFiles.get(file.path) ?? "",
@@ -1267,7 +1272,9 @@ describe("archive refresh safeguards", () => {
   const options = { template: "raw" as const, localizeImages: true, generateWithAi: false };
   const imagePath = `Evidence Inbox/Assets/${id}-01.png`;
 
-  for (const [name, title, desc, errorCode] of [
+  for (const [name, title, desc, errorCode, container = "", content = ""] of [
+    ["a visible error page with fallback text", "原始标题", "", 0, "error-page", "页面不存在，请检查链接后重试"],
+    ["a captcha with fallback text", "原始标题", "", 0, "captcha-container", "请完成验证后刷新页面"],
     ["a verification page", "安全验证", "请登录后重试（错误码 300012）", 300012],
     ["a nonzero page error", "原始标题", "暂时无法获取，请稍后再试", "300012"],
     ["a challenge title", "安全验证", "请登录后重试（错误码 300012）", 0],
@@ -1283,9 +1290,9 @@ describe("archive refresh safeguards", () => {
       const before = textFiles.get(path);
       expect(before).toContain(imagePath);
       const metadata = structuredClone(frontmatter.get(path));
-      const note = { id, title, desc };
+      const note = { id, title, desc, content };
       const state = { errorCode, note: { noteDetailMap: { [id]: { note } } } };
-      const http = new FixedPageHttp(`<title>${title}</title><script>window.__INITIAL_STATE__=${JSON.stringify(state)};</script>`);
+      const http = new FixedPageHttp(`<title>${title}</title><div class="${container}"></div><script>window.__INITIAL_STATE__=${JSON.stringify(state)};</script>`);
       const service = new EvidenceImportService(app, normalizeSettings({}), http);
       const batch = await service.importPreviews(await service.preview([item.inputUrl]), options);
       expect(["skipped", "failed"]).toContain(batch.results[0]?.outcome);
@@ -1295,6 +1302,38 @@ describe("archive refresh safeguards", () => {
       expect(http.binaryCalls).toBe(0);
     });
   }
+
+  it("rejects a platform error before saving a first post from fallback text", async () => {
+    const { app, frontmatter } = fakeApp();
+    const note = { id, title: "原始标题", desc: "", content: "请登录后重试（错误码 300012）" };
+    const state = { errorCode: 300012, note: { noteDetailMap: { [id]: { note } } } };
+    const http = new FixedPageHttp(`<script>window.__INITIAL_STATE__=${JSON.stringify(state)};</script>`);
+    const service = new EvidenceImportService(app, normalizeSettings({}), http);
+    const previews = await service.preview([source(id).canonicalUrl]);
+    const batch = await service.importPreviews(previews, options);
+    expect(batch.results[0]?.outcome).toBe("failed");
+    expect(previews[0]?.kind).toBe("failure");
+    expect([...frontmatter.values()].some((fields) => fields.evidence_source_id === id)).toBe(false);
+  });
+
+  it("keeps the remote link when a collision copy is gone and downloads are off", async () => {
+    const { app, binaryFiles, textFiles } = fakeApp();
+    const mine = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 99]).buffer;
+    await app.vault.createBinary(imagePath, mine);
+    const http = new FakeHttp();
+    const service = new EvidenceImportService(app, normalizeSettings({}), http);
+    const item = preview(source(id, true));
+    const first = await service.importPreviews([item], options);
+    const path = first.results[0]!.path!;
+    const copy = `Evidence Inbox/Assets/${id}-01-2.png`;
+    expect(textFiles.get(path)).toContain(`![[${copy}]]`);
+    await app.vault.delete(app.vault.getAbstractFileByPath(copy)!);
+    await service.importPreviews([item], { ...options, localizeImages: false });
+    expect(textFiles.get(path)).not.toContain(`![[${imagePath}]]`);
+    expect(textFiles.get(path)).toContain(`![图片 1](<${item.source.images[0]!.remoteUrl}>)`);
+    expect(binaryFiles.get(imagePath)).toBe(mine);
+    expect(http.binaryCalls).toBe(1);
+  });
 
   it("downloads again and reuses identical bytes on refresh", async () => {
     const { app, binaryFiles } = fakeApp();
@@ -1324,7 +1363,7 @@ describe("archive refresh safeguards", () => {
     http.getBinary = async () => ({ status: 200, headers: { "content-type": `image/${extension}` }, arrayBuffer: changed });
     const refreshed = await service.importPreviews([item], options);
     const next = `Evidence Inbox/Assets/${id}-01-2.${extension}`;
-    expect(refreshed.results[0]).toMatchObject({ outcome: "updated", warnings: [`原帖图片已更换，旧图保留在 ${imagePath}`] });
+    expect(refreshed.results[0]).toMatchObject({ outcome: "updated", warnings: [`下载图片与本地图片不同，旧图保留在 ${imagePath}`] });
     expect(binaryFiles.get(imagePath)).toBe(original);
     expect(binaryFiles.get(next)).toEqual(changed);
     expect(textFiles.get(path)).toContain(`![[${next}]]`);
@@ -1356,7 +1395,10 @@ describe("archive refresh safeguards", () => {
     const first = await service.importPreviews([preview(source(id, true))], options);
     const annotated = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 42]).buffer;
     binaryFiles.set(imagePath, annotated);
-    await service.importPreviews([preview({ ...source(id, true), body: "更新正文" })], options);
+    const batch = await service.importPreviews([preview({ ...source(id, true), body: "更新正文" })], options);
+    const warnings = batch.results[0]!.warnings;
+    expect.soft(new Strings("en").joinWarnings(warnings)).toBe(`The downloaded image differs from the local copy. The previous image is still at ${imagePath}.`);
+    expect.soft(new Strings("ja").joinWarnings(warnings)).toBe(`ダウンロードした画像は保存済みの画像と異なります。以前の画像は ${imagePath} に残っています。`);
     expect(binaryFiles.get(imagePath)).toBe(annotated);
     const content = textFiles.get(first.results[0]!.path!);
     expect(content).toContain("更新正文");
@@ -1404,14 +1446,23 @@ it("does not overwrite or embed an unrelated file at a real image path", async (
 });
 
 it("keeps a referenced annotation when a real image request fails on refresh", async () => {
-  const { app, binaryFiles, textFiles } = fakeApp();
+  const { app, binaryFiles, textFiles, frontmatter } = fakeApp();
   const post = source("67abc1230000000012345682", true);
   const options = { template: "raw" as const, localizeImages: true, generateWithAi: false };
   const first = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp()).importPreviews([preview(post)], options);
   const path = `Evidence Inbox/Assets/${post.sourceId}-01.png`;
   const mine = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 42]).buffer;
   binaryFiles.set(path, mine);
-  await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(true)).importPreviews([preview(post)], options);
+  const batch = await new EvidenceImportService(app, normalizeSettings({}), new FakeHttp(true)).importPreviews([preview(post)], options);
   expect(binaryFiles.get(path)).toBe(mine);
-  expect(textFiles.get(first.results[0]!.path!)).toContain(`![[${path}]]`);
+  const note = first.results[0]!.path!;
+  expect(textFiles.get(note)).toContain(`![[${path}]]`);
+  expect.soft(batch.results[0]?.outcome).toBe("partial");
+  expect.soft(frontmatter.get(note)?.media_status).toBe("partial");
+  expect.soft(textFiles.get(note)).toContain("当前显示的是本地旧图");
+  expect(textFiles.get(note)).not.toContain("暂时显示小红书上的原图");
+  expect.soft(textFiles.get(batch.reportPath ?? "")).toContain("network image failure");
+  const warnings = batch.results[0]!.warnings;
+  expect.soft(new Strings("en").joinWarnings(warnings)).toContain("Showing the previous local copy");
+  expect.soft(new Strings("ja").joinWarnings(warnings)).toContain("保存済みの画像を表示しています");
 });

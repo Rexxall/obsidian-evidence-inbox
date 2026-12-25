@@ -36,7 +36,7 @@ export class EvidenceInboxOnboardingModal extends Modal {
       text: s.t("guideBounds")
     });
     if (s.t("uiNote")) contentEl.createEl("p", { cls: "ei-muted", text: s.t("uiNote") });
-    const dismiss = this.draft ? { zh: "返回", en: s.t("back"), ja: s.t("later") }[s.lang] : s.t("later");
+    const dismiss = this.draft ? (s.lang === "zh" ? "返回" : s.t("back")) : s.t("later");
     new Setting(contentEl)
       .addButton((button) => button.setButtonText(dismiss).onClick(() => this.close()))
       .addButton((button) => button.setButtonText(s.t("sample")).onClick(() => this.startImport(true)))

@@ -189,11 +189,13 @@ function renderImages(input: WriteNoteInput): string {
     .map((image, index) => ({ index, error: image.downloadError }))
     .filter((item): item is { index: number; error: string } => Boolean(item.error));
   if (!failed.length) return embeds.join("\n\n");
+  const keptLocal = failed.some(({ index }) => images[index]!.localPath);
   return [
     embeds.join("\n\n"),
     "",
-    `> [!warning] ${failed.length} 张图片没存到本地`,
-    "> 暂时显示小红书上的原图；原帖删除或图片过期后可能看不到。再次导入这条笔记会重新下载。",
+    `> [!warning] ${failed.length} 张图片${keptLocal ? "未能更新" : "没存到本地"}`,
+    keptLocal ? "> 再次导入这条笔记会重新下载。"
+      : "> 暂时显示小红书上的原图；原帖删除或图片过期后可能看不到。再次导入这条笔记会重新下载。",
     ...failed.map((item) => `> - 图片 ${item.index + 1}：${safeSourceText(item.error)}`)
   ].join("\n");
 }

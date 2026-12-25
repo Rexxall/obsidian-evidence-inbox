@@ -253,7 +253,7 @@ export class EvidenceImportService {
           ? await new MediaDownloader(this.app, new SampleHttpGateway(), this.settings.mediaFolder, this.signal, true, embedded)
             .localize(source.sourceId, source.images)
           : await new MediaDownloader(this.app, this.http, this.settings.mediaFolder, this.signal, false, embedded)
-            .localize(source.sourceId, source.images, (path) => mediaWarnings.push(`原帖图片已更换，旧图保留在 ${path}`));
+            .localize(source.sourceId, source.images, (path) => mediaWarnings.push(`下载图片与本地图片不同，旧图保留在 ${path}`));
       } catch (error) {
         this.assertActive();
         const reason = `图片本地化失败：${sanitizeDiagnostic(error)}`;

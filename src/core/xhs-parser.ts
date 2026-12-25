@@ -175,20 +175,24 @@ function isPostMediaUrl(value: unknown, allowHttp = false): boolean {
   }
 }
 
-const ERROR_PAGE_TOKENS = new Set(["error-page", "errorpage", "error-container", "page-404", "not-found", "notfound", "captcha", "captcha-container", "verify-page", "verify-container", "login-page", "login-container"]);
+const ERROR_PAGE_TOKENS = new Set(["error-page", "errorpage", "error-container", "page-404", "not-found", "notfound", "captcha", "captcha-container", "verify-page", "verify-container", "login-page"]);
 
 /**
  * Whole-page signs of an error, sign-in or check page: an element whose id or one whole class name is such a page's
  * container (`error-page`, `captcha-container`…; `verify-icon` is not one).
  */
-function hasErrorPageStructure(html: string): boolean {
+function errorPageStructure(html: string): "error" | "login-dialog" | undefined {
+  let loginDialog = false;
   for (const [tag] of html.matchAll(/<[a-z][^<>]*>/gi)) {
     if (/\shidden(?:\s|=|>)|\sstyle\s*=\s*["'][^"']*\bdisplay\s*:\s*none\b/i.test(tag)) continue;
     for (const match of tag.matchAll(/\s(?:id|class)\s*=\s*["']([^"']*)["']/gi)) {
-      if (match[1]!.toLowerCase().split(/\s+/).some((token) => ERROR_PAGE_TOKENS.has(token))) return true;
+      for (const token of match[1]!.toLowerCase().split(/\s+/)) {
+        if (token === "login-container") loginDialog = true;
+        else if (ERROR_PAGE_TOKENS.has(token)) return "error";
+      }
     }
   }
-  return false;
+  return loginDialog ? "login-dialog" : undefined;
 }
 
 function hasErrorCode(state: JsonRecord | null): boolean {
@@ -318,15 +322,17 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const requestedNoteId = extractNoteIdFromUrl(options.requestedUrl);
   const metadataNoteId = extractNoteIdFromUrl(getMetaContent(html, "og:url"));
   const state = extractInitialState(html);
+  if (hasErrorCode(state)) throw new UnsupportedXhsPageError("小红书返回了验证、登录或不可用页面。");
   const candidate = selectNote(state, requestedNoteId);
-  // A real post can include a login dialog. Only error codes and whole notices block its body on refresh.
+  // A real post can include a login dialog. An error or verification page must never replace its text.
+  const structure = errorPageStructure(html);
   const isNotice = (text: string) => isNoticeText(text, DELETED_NOTICE) ||
     isNoticeText(text, CHALLENGE_NOTICE) && !isNoticeText(text, WEAK_NOTICE);
-  const strongNotice = hasErrorCode(state) || [getHtmlTitle(html), getMetaContent(html, "og:title"),
+  const strongNotice = structure === "error" || [getHtmlTitle(html), getMetaContent(html, "og:title"),
     asString(candidate?.note.title) || asString(candidate?.note.displayTitle),
     asString(candidate?.note.desc) || asString(candidate?.note.content)]
     .some(isNotice);
-  const pageNotice = strongNotice || isNotice(getMetaContent(html, "og:description")) || hasErrorPageStructure(html);
+  const pageNotice = strongNotice || isNotice(getMetaContent(html, "og:description")) || structure === "login-dialog";
   // Post data: real words, or real post media on a page that does not say it is a notice. Media fields alone never
   // outweigh such a page; IDs, a type, empty users or placeholder addresses are what error shells carry too.
   const candidateNote = candidate?.note ?? {};

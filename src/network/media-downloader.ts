@@ -109,8 +109,10 @@ export class MediaDownloader {
         localized.push({ remoteUrl: image.remoteUrl, localPath: path });
       } catch (error) {
         if (this.signal?.aborted) throw new Error("操作已取消。");
-        localized.push(saved ? { remoteUrl: image.remoteUrl, localPath: saved.path }
-          : { ...image, downloadError: sanitizeDiagnostic(error) });
+        const reason = sanitizeDiagnostic(error);
+        localized.push(saved
+          ? { remoteUrl: image.remoteUrl, localPath: saved.path, downloadError: `图片刷新失败，当前显示的是本地旧图。${reason}` }
+          : { ...image, downloadError: reason });
       }
     }
     return localized;
@@ -182,28 +184,18 @@ export async function reuseExistingMedia(
   embedded: ReadonlySet<string> = new Set()
 ): Promise<{ images: RemoteImage[]; reusedAll: boolean }> {
   const reused: RemoteImage[] = [];
-  // The sample's pictures are only its own marked PNGs, never another file with the same name.
-  const extensions: readonly string[] = sample ? ["png"] : MEDIA_EXTENSIONS;
   for (let index = 0; index < images.length; index += 1) {
     const image = images[index]!;
+    const stem = joinVaultPath(mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}`);
     if (!sample) {
-      const stem = joinVaultPath(mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}`);
       const saved = embeddedPicture(app, embedded, stem);
-      if (saved) {
-        reused.push({ ...image, localPath: saved.path });
-        continue;
-      }
+      reused.push(saved ? { ...image, localPath: saved.path } : image);
+      continue;
     }
-    let localPath: string | undefined;
-    for (const extension of extensions) {
-      const candidate = joinVaultPath(mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}.${extension}`);
-      const existing = app.vault.getAbstractFileByPath(candidate);
-      if (existing instanceof TFile && (!sample || await isOwnSamplePicture(app, existing, embedded))) {
-        localPath = candidate;
-        break;
-      }
-    }
-    reused.push(localPath ? { ...image, localPath } : image);
+    // Only the sample can also recognize its own marked PNGs.
+    const existing = app.vault.getAbstractFileByPath(`${stem}.png`);
+    reused.push(existing instanceof TFile && await isOwnSamplePicture(app, existing, embedded)
+      ? { ...image, localPath: existing.path } : image);
   }
   return { images: reused, reusedAll: reused.length > 0 && reused.every((image) => Boolean(image.localPath)) };
 }

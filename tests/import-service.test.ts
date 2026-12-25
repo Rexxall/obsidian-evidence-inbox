@@ -1532,6 +1532,35 @@ describe("archive integrity", () => {
     expect(x.text()).toBe(mine);
   });
 
+  it.each([
+    ["页面不存在，请检查链接后重试", "error-page"],
+    ["页面不存在，请检查链接后重试", ""],
+    ["当前笔记暂时无法展示，去首页看看吧", "error-page"],
+    ["请登录后查看完整内容，或打开小红书App", ""],
+    ["请完成验证后刷新页面", "captcha-container"]
+  ])("never saves the notice %s over a post (%s)", async (notice, container) => {
+    const x = setup();
+    await x.run(statePage({ desc: "真正的正文", imageList: [picture("a")] }), on);
+    const before = x.text();
+    const result = await x.run(statePage({ desc: notice }, "", `<div class="${container}"></div>`), on);
+    expect(["skipped", "failed"]).toContain(result.outcome);
+    expect(x.text()).toBe(before);
+  });
+
+  it("still updates a short real post that mentions signing in beside an unused error box", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "旧正文" }));
+    expect((await x.run(statePage({ desc: "登录后我终于找到了这家店" }, "", '<div class="error-page"></div>'))).outcome).toBe("updated");
+  });
+
+  it("still updates a real post beside a visible unused captcha box", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "旧正文" }));
+    const desc = "页面不存在怎么办？我试了三个办法：先清缓存，再换网络，最后重新登录，第三步才成功，下面写下每一步花的时间和要留意的地方，给遇到同样问题的人参考。";
+    expect((await x.run(statePage({ desc }, "", '<div class="captcha-container"></div>'))).outcome).toBe("updated");
+    expect(x.text()).toContain("第三步才成功");
+  });
+
   it("does not write one post into another's note when a sync swaps the file first", async () => {
     const x = setup();
     await x.run(statePage({ desc: "A 正文" }));
@@ -1565,6 +1594,59 @@ describe("archive integrity", () => {
     x.textFiles.set(x.path(), change(x.text()));
     expect((await x.run(statePage({ desc: "新正文" }))).outcome).toBe("updated");
     expect(x.text()).toContain("新正文");
+  });
+
+  it("keeps every saved picture and says so when the number of pictures changed and downloads are off", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "两张", imageList: [picture("AAA"), picture("BBB")] }), on);
+    const result = await x.run(statePage({ desc: "只剩第二张", imageList: [picture("BBB")] }));
+    expect(result.outcome).toBe("partial");
+    expect(result.warnings.join()).toContain("上次存的 2 张");
+    expect(x.text()).toContain("只剩第二张");
+    for (const n of [1, 2]) expect(x.text()).toContain(`![[Evidence Inbox/Assets/${id}-0${n}.png]]`);
+    expect(x.fields().media_status).toBe("partial");
+  });
+
+  it("keeps the saved pictures when the page has none this time", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "一张", imageList: [picture("AAA")] }), on);
+    expect((await x.run(statePage({ desc: "没图了" }), on)).outcome).toBe("partial");
+    expect(x.text()).toContain(`![[Evidence Inbox/Assets/${id}-01.png]]`);
+  });
+
+  it("does not pair a failed picture with an old one after the number changed", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "两张", imageList: [picture("AAA"), picture("BBB")] }), on);
+    x.http.fail.add("BBB");
+    const result = await x.run(statePage({ desc: "只剩第二张", imageList: [picture("BBB")] }), on);
+    expect(result.outcome).toBe("partial");
+    for (const n of [1, 2]) expect(x.text()).toContain(`![[Evidence Inbox/Assets/${id}-0${n}.png]]`);
+  });
+
+  it("downloads the right picture after the author removed the first one", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "两张", imageList: [picture("AAA"), picture("BBB")] }), on);
+    expect((await x.run(statePage({ desc: "只剩第二张", imageList: [picture("BBB")] }), on)).outcome).toBe("updated");
+    const shown = [...x.text().matchAll(/!\[\[([^\]]+)\]\]/g)].map((match) => new TextDecoder().decode(x.binaryFiles.get(match[1]!)!.slice(4)));
+    expect(shown).toEqual(["BBB"]);
+    expect(x.fields().media_status).toBe("complete");
+  });
+
+  it("keeps the saved pictures after the image folder setting changed", async () => {
+    const x = setup();
+    const note = statePage({ desc: "一张", imageList: [picture("AAA")] });
+    await x.run(note, on);
+    await x.run(note, off, { mediaFolder: "Elsewhere" });
+    expect(x.text()).toContain(`![[Evidence Inbox/Assets/${id}-01.png]]`);
+  });
+
+  it.each(["截短的摘要…", "请登录后继续浏览"])("marks a post known only by its title and the summary %s as partial", async (summary) => {
+    const x = setup();
+    const result = await x.run(statePage({ desc: "" }, `<meta property="og:description" content="${summary}">`));
+    expect(result.outcome).toBe("partial");
+    expect(result.warnings.join()).toContain("正文");
+    expect(x.text()).toContain('capture_status: "partial"');
+    if (summary.startsWith("请登录")) expect(x.text()).not.toContain(summary);
   });
 
   it("keeps highlights and block IDs on text the post still has", async () => {

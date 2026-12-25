@@ -300,6 +300,11 @@ const DELETED_NOTICE = /^(?:抱歉[，,]?\s*)?(?:(?:作者|用户)?已删除(?:�
 const WEAK_NOTICE = /^(?:verify|verification|(?:page )?not found|404|登录)$/i;
 const CHALLENGE_NOTICE = /^(?:请(?:先)?登录后重试(?:[（(]错误码\s*\d+[）)])?|captcha|verify|verification|access denied|(?:page )?not found|404|安全验证|访问受限|页面不存在|笔记不存在|内容不存在|登录|请(?:先)?登录(?:后(?:继续)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)?|登录后(?:即可)?(?:查看|浏览)(?:完整)?(?:笔记|内容)?)$/i;
 
+/** What platform notices add after the first sentence: check the link, try later, go back to the home page. */
+const NOTICE_HINT = /^(?:请|可以?|试试|稍后|返回|回到|去)?.{0,8}(?:重试|再试|刷新(?:页面|重试)?|检查链接|返回首页|首页(?:看看)?吧?)$|^(?:或者?|也可以?)?(?:请|去)?(?:打开|前往|下载)(?:小红书)?(?:app|应用|客户端)?(?:查看|浏览)?$/iu;
+/** Looser wording of a notice's sentence; read only on a page that also shows an error or check container. */
+const NOTICE_SENTENCE = /^(?:很?抱歉|(?:您|你)?(?:访问的|当前|该|此|这篇)?(?:笔记|内容|页面|帖子|链接|作品)?(?:暂时|已经?|被)*(?:不存在|无法(?:展示|显示|查看|浏览|访问|获取)|删除|失效|下架)|请.{0,6}(?:登录|验证).{0,8}|访问受限|(?:网络|系统|服务器?)?(?:出错|错误|异常)了?)$/;
+
 /** True when the whole text, without the site name and closing punctuation, is a platform notice. */
 function isNoticeText(value: string, notice: RegExp): boolean {
   const text = value
@@ -307,7 +312,18 @@ function isNoticeText(value: string, notice: RegExp): boolean {
     .replace(/^\s*(?:小红书|xiaohongshu|rednote)\s*[-|_–—]\s*/i, "")
     .replace(/[\s。.!！~～]+$/u, "")
     .trim();
-  return Boolean(text) && notice.test(text);
+  if (!text) return false;
+  if (notice.test(text)) return true;
+  const [first, ...rest] = text.split(/[\s，,。.；;！!]+/u).filter(Boolean);
+  return rest.length > 0 && !WEAK_NOTICE.test(first!) && notice.test(first!) && rest.every((part) => NOTICE_HINT.test(part));
+}
+
+/** On a page that shows an error or check container, a short text about it is that page's message, not the post. */
+function isErrorPageText(value: unknown): boolean {
+  const text = asString(value);
+  const sentences = text.split(/[\s，,。.；;！!]+/u).filter(Boolean);
+  return !isRealText(value) || NOTICE_SENTENCE.test(sentences[0]!)
+    && sentences.every((sentence) => NOTICE_SENTENCE.test(sentence) || NOTICE_HINT.test(sentence));
 }
 
 export class UnsupportedXhsPageError extends Error {
@@ -329,7 +345,7 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const structure = errorPageStructure(html);
   const isNotice = (text: string) => isNoticeText(text, DELETED_NOTICE) ||
     isNoticeText(text, CHALLENGE_NOTICE) && !isNoticeText(text, WEAK_NOTICE);
-  const strongNotice = structure === "error" && !isRealText(candidate?.note.desc) || [getHtmlTitle(html), getMetaContent(html, "og:title"),
+  const strongNotice = structure === "error" && isErrorPageText(candidate?.note.desc) || [getHtmlTitle(html), getMetaContent(html, "og:title"),
     asString(candidate?.note.title) || asString(candidate?.note.displayTitle),
     asString(candidate?.note.desc) || asString(candidate?.note.content)]
     .some(isNotice);
@@ -378,7 +394,10 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   const stateBody = [note.desc, note.content]
     .map((value) => typeof value === "string" ? cleanText(value, true) : "")
     .find(Boolean) ?? "";
-  const body = stripShareSecrets(stateBody || cleanText(getMetaContent(html, "og:description") || getMetaContent(html, "description"), true));
+  const summary = cleanText(getMetaContent(html, "og:description") || getMetaContent(html, "description"), true);
+  // Beside post data, a summary that is only a sign-in or error notice is not the post's text.
+  const body = stripShareSecrets(stateBody || (selected && !isRealText(summary) ? "" : summary));
+  const bodyFromState = Boolean(selected && stateBody && !strongNotice);
   const author = stripShareSecrets(extractAuthor(note) || getMetaContent(html, "author")) || "未知作者";
   const images = extractImages(note, html);
   // The title is read as a whole notice ("安全验证 - 小红书"), so a post titled 《网页显示页面不存在时怎么办》 is not one.
@@ -398,6 +417,7 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
   if (images.length === 0 && sourceType !== "video") warnings.push("未提取到公开图片。");
 
   const publishedAt = normalizePublishedAt(note.time ?? note.publishTime ?? note.lastUpdateTime);
+  if (selected && body && !bodyFromState) warnings.push("这次没读到可信的完整正文，存下的可能是摘要或提示页文字；请打开原帖核对。");
   if (!selected) warnings.push("仅提取到公开 Open Graph 元数据，正文可能被截断。");
   return {
     platform: "xiaohongshu",
@@ -414,6 +434,6 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
     warnings,
     extractionMethod: selected ? "initial_state" : "open_graph",
     // Only text from the post data may replace a saved post's text on refresh; a summary fallback never does.
-    bodyFromState: Boolean(selected && stateBody && !strongNotice)
+    bodyFromState
   };
 }

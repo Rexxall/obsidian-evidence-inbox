@@ -21,7 +21,7 @@ import { XhsPublicClient } from "../network/xhs-client";
 import { EvidenceVaultWriter } from "../vault/vault-writer";
 import { SAMPLE_NOTE_ID, SAMPLE_URL, SampleHttpGateway } from "../core/sample";
 import { extractNoteIdFromUrl } from "../core/urls";
-import { managedRegion } from "../core/markdown";
+import { IMAGES_HEADING, managedRegion } from "../core/markdown";
 
 /** The title a result gets for a link that could not be previewed. */
 export const UNREADABLE_TITLE = "无法预览的链接";
@@ -75,12 +75,14 @@ export function canReplaceSavedText(source: EvidenceSource): boolean {
   return source.extractionMethod === "initial_state" && source.bodyFromState !== false && isRealText(source.body);
 }
 
-/** Vault paths the note's source region embeds with `![[…]]`; what the user embeds elsewhere does not count. */
-function embeddedPaths(content: string): Set<string> {
+/** The pictures the note's source region shows, in order: a vault path, or null for one still shown from its address. */
+function shownPictures(content: string): (string | null)[] {
   const region = managedRegion(content);
-  if (!region) return new Set();
-  const source = content.slice(region.start, region.end);
-  return new Set([...source.matchAll(/!\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]/g)].map((match) => match[1]!.trim()));
+  if (!region) return [];
+  const whole = content.slice(region.start, region.end);
+  const source = whole.slice(Math.max(whole.lastIndexOf(`\n${IMAGES_HEADING}`), 0));
+  return [...source.matchAll(/(?<!\\)!\[(?:\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]|[^\]\n]*\]\([^)\n]*\))/g)]
+    .map((match) => match[1]?.trim() ?? null);
 }
 
 /** How many of the posts about to be imported are real posts (sent to AI when it is on) and how many are the sample. */
@@ -241,12 +243,23 @@ export class EvidenceImportService {
         warnings: []
       };
     }
-    const embedded = existing && source.images.length
-      ? embeddedPaths(await this.app.vault.read(existing.file)) : new Set<string>();
+    let mediaState: MediaState = "skipped";
+    const shown = existing ? shownPictures(existing.content) : [];
+    const embedded = new Set(shown.filter((path) => path !== null));
+    const saved = source.sample ? [] : [...embedded].filter((path) => this.app.vault.getAbstractFileByPath(path));
+    // A note does not say which address a saved picture came from. Once the number differs, "the first picture" may be
+    // another one, so without a fresh download of all of them the saved set stays together.
+    const pictureCount = source.images.length;
+    const renumbered = saved.length > 0 && shown.length !== pictureCount;
+    const keepSaved = (): void => {
+      const fresh = source.images.filter((image) => image.localPath && !image.downloadError && !embedded.has(image.localPath));
+      source.images = [...saved.map((localPath) => ({ remoteUrl: "", localPath })), ...fresh];
+      source.warnings.push(`图片沿用上次存的 ${saved.length} 张：原帖这次给出 ${pictureCount} 张，没能逐张核对，可能和新正文对不上。`);
+      mediaState = "partial";
+    };
     const mediaWarnings: string[] = [];
     const preserveKnowledgeCard = Boolean(existing?.managed);
     let preserveMediaState = false;
-    let mediaState: MediaState = "skipped";
     if (options.localizeImages && source.images.length > 0) {
       try {
         source.images = source.sample
@@ -260,6 +273,9 @@ export class EvidenceImportService {
         source.images = source.images.map((image) => ({ ...image, downloadError: reason }));
       }
       mediaState = source.images.some((image) => image.downloadError) ? "partial" : "complete";
+      if (renumbered && mediaState === "partial") keepSaved();
+    } else if (renumbered) {
+      keepSaved();
     } else if (existing?.managed && !options.localizeImages && source.images.length > 0) {
       const reused = await reuseExistingMedia(this.app, this.settings.mediaFolder, source.sourceId, source.images, source.sample === true, embedded);
       source.images = reused.images;
@@ -289,7 +305,7 @@ export class EvidenceImportService {
       }
     }
 
-    const captureState = source.body && source.extractionMethod === "initial_state" ? "complete" : "partial";
+    const captureState = canReplaceSavedText(source) ? "complete" : "partial";
     const writeInput = {
       source,
       ...(knowledgeCard ? { knowledgeCard } : {}),

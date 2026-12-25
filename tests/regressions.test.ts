@@ -598,7 +598,9 @@ it("says the new refresh messages in every interface language", async () => {
   const { UNSAFE_AI_ADDRESS } = await import("../src/core/security");
   for (const text of [
     UNSAFE_AI_ADDRESS,
+    "这次没读到可信的完整正文，存下的可能是摘要或提示页文字；请打开原帖核对。",
     "写入前这篇笔记换成了别的来源（多半是同步）；没有写入，请重新导入。",
     "你标注过的句子在新正文里找不到了；刷新前的原文留在来源区下面的“刷新前的来源区”。",
+    "图片沿用上次存的 2 张：原帖这次给出 1 张，没能逐张核对，可能和新正文对不上。"
   ]) expect(new Strings("en").diagnostic(text).replace("“刷新前的来源区”", "")).not.toMatch(/[\u4e00-\u9fff]/);
 });

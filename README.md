@@ -78,11 +78,12 @@ Only archive content you are entitled to keep, and keep the source link.
 
 ## How it works
 
-- Page data comes from the public page's embedded state, parsed as data (page scripts are never run); if that is missing, Open Graph tags are used and the note is marked `partial`.
+- Page data comes from the public page's embedded state, parsed as data (page scripts are never run); if that is missing, Open Graph tags are used and the note is marked `partial`. A post whose full text could not be read is `partial` too.
 - Each note carries a stable 24-character source ID (`evidence_source_id`), used for duplicate detection. The file is named after the post title; a different post with the same title gets `-2`.
 - The note body has three regions: plugin-managed source text, a knowledge card that becomes yours once created, and **My notes**, which is always yours.
 - Highlights, block IDs and other formatting you add to the source text stay on the same line after a refresh. If that line is gone from the post, the earlier text is kept below the source region under `刷新前的来源区`. Plain words typed into the source region are still replaced; write those in **My notes**.
 - If an image download fails, the import is marked `partial`. The note keeps the local image already linked in the source region if it still exists. Otherwise it keeps the remote link without query parameters. Import again with image downloads on to retry.
+- If the number of pictures changed and they were not all downloaded again, the saved pictures stay together and the import is `partial`, because they cannot be matched one by one.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
@@ -315,11 +316,11 @@ AI 输出始终标为“待核验”。它不是事实核验，也不会把平�
 | --- | --- |
 | `created` | 新建来源笔记，所选必需步骤完成 |
 | `updated` | 安全刷新已有笔记的管理区 |
-| `partial` | 正文已保存，但图片或 AI 等可选步骤失败 |
+| `partial` | 已保存，但没读到完整正文，或图片、AI 等步骤没完成 |
 | `skipped` | 为保护现有用户内容而没有写入 |
 | `failed` | 该条没有形成可用来源笔记；同批其他条目继续 |
 
-图片下载失败时，导入结果为 `partial`。来源区原先引用的本地图片仍在时，笔记会继续显示旧图，否则保留去掉查询参数的远程链接。开启“本地化图片”后再次导入即可重试。AI 失败会留下受保护的可手填模板。
+图片下载失败时，导入结果为 `partial`。来源区原先引用的本地图片仍在时，笔记会继续显示旧图，否则保留去掉查询参数的远程链接。开启“本地化图片”后再次导入即可重试。原帖图片数量变了、又没有全部重新下载时，上次存的图整组保留并标为 `partial`，因为没法逐张核对。AI 失败会留下受保护的可手填模板。
 
 预览和导入进度页都可取消。取消或停用插件会中止页面/媒体请求并阻止后续条目开始；对 Obsidian 原生接口无法撤销的在途 AI 请求会立即停止等待并忽略结果。已经完成写入的条目不会回滚。
 
@@ -390,7 +391,7 @@ pnpm run build
 - ノートは投稿のタイトルを名前にし、冒頭に出典 1 行（投稿者・日付・元の投稿へのリンク・保存日時）を置きます。
 - **0.5.0 からノートの形式が変わりました**：ファイル名から ID がなくなり、プロパティは読む順に並び、日付はローカル時刻（`2026-12-06`）になり、`source_title` が加わります。新しい保管庫の既定は「仅原始归档」（原文のみ）です。**すでにあるノートは名前もプロパティの順も変えません。** 0.6.0 からは、更新しても既存ノートの ISO 形式の日付と `source_title` はそのまま残ります。 Dataview や Bases では、日付を文字列ではなく日付として比べてください。
 - 同じ投稿を何度取り込んでも 1 つのノートのままで、自分で書いたカードやメモは上書きしません。出典の欄に付けたハイライトやブロック ID は同じ文に残り、その文が投稿からなくなったときは、以前の本文を欄の下の「刷新前的来源区」に残します。欄に直接書いた普通の文字は置き換わるので、メモは「我的笔记」に書いてください。
-- 画像のダウンロードに失敗すると、取り込み結果は「一部完了」（`partial`）になります。出典欄で参照していた画像が保管庫に残っていれば、その画像を引き続き表示します。なければ、元のリンクからクエリパラメーターを除いて保存します。「画像を保管庫に保存」をオンにしてもう一度取り込むと、再試行できます。
+- 画像のダウンロードに失敗すると、取り込み結果は「一部完了」（`partial`）になります。出典欄で参照していた画像が保管庫に残っていれば、その画像を引き続き表示します。なければ、元のリンクからクエリパラメーターを除いて保存します。「画像を保管庫に保存」をオンにしてもう一度取り込むと、再試行できます。画像の枚数が変わり、すべてをダウンロードし直せなかったときは、以前の画像をまとめて残し「一部完了」にします。本文全体を読めなかったときも「一部完了」です。
 - 手元にリンクがなくても、取り込み画面かクイックスタートの「サンプルで試す」で架空の投稿をオフラインで試せます。起動時に勝手に開くウィンドウはありません。クイックスタートは取り込み画面の「使い方」、コマンド「クイックスタートを開く」、設定の最初の行から開けます。
 - 取り込み画面、クイックスタート、リボン、コマンドは Obsidian の言語（日本語・中国語・英語）に合わせて表示します。設定、保存されるノート、取り込みレポートは中国語です。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。

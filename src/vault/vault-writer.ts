@@ -40,6 +40,7 @@ const EARLIER_KEPT = "你标注过的句子在新正文里找不到了；刷新�
 
 export interface ExistingSourceNote {
   file: TFile;
+  content: string;
   managed: boolean;
 }
 
@@ -127,6 +128,7 @@ export class EvidenceVaultWriter {
     const content = await this.app.vault.read(file);
     return {
       file,
+      content,
       managed: managedRegion(content) !== null
     };
   }

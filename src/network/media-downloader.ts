@@ -8,11 +8,13 @@ import { isSamplePicture } from "../core/sample";
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MEDIA_EXTENSIONS: readonly string[] = ["avif", "gif", "jpg", "png", "webp"];
 
-/** Match the source region's current picture, including a previous collision suffix. */
+/** Match the source region's current picture, including a previous collision suffix, in whichever folder it is. */
 function embeddedPicture(app: App, embedded: ReadonlySet<string>, stem: string): TFile | undefined {
+  const name = stem.slice(stem.lastIndexOf("/") + 1);
   for (const path of embedded) {
-    if (!path.startsWith(stem)) continue;
-    const suffix = path.slice(stem.length).match(/^(?:-\d+)?\.([a-z]+)$/);
+    const filename = path.slice(path.lastIndexOf("/") + 1);
+    if (!filename.startsWith(name)) continue;
+    const suffix = filename.slice(name.length).match(/^(?:-\d+)?\.([a-z]+)$/);
     if (!suffix || !MEDIA_EXTENSIONS.includes(suffix[1]!)) continue;
     const file = app.vault.getAbstractFileByPath(path);
     if (file instanceof TFile) return file;

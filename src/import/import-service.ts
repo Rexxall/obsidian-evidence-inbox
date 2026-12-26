@@ -281,14 +281,16 @@ export class EvidenceImportService {
       source.images = reused.images;
       preserveMediaState = reused.reusedAll;
     } else if (source.images.length === 0) {
+    // Shown as an update in the preview, and an update sends nothing to AI. The note is gone since: save it again, no more.
+    const lostSincePreview = !existing && Boolean(preview.duplicatePath);
       mediaState = "skipped";
     }
 
-    let aiState: AiState = options.template === "raw" || preserveKnowledgeCard ? "not_requested" : "disabled";
+    let aiState: AiState = options.template === "raw" || preserveKnowledgeCard || lostSincePreview ? "not_requested" : "disabled";
     let aiError: string | undefined;
     let knowledgeCard = options.template === "raw" ? undefined : createPlaceholderCard(options.template);
     // The sample is never sent to AI, however it was reached: the switch follows the post, not the button.
-    if (!preserveKnowledgeCard && options.template !== "raw" && options.generateWithAi && !source.sample) {
+    if (!preserveKnowledgeCard && !lostSincePreview && options.template !== "raw" && options.generateWithAi && !source.sample) {
       if (!this.aiClient || !aiIsConfigured(this.settings, this.ai)) {
         aiState = "failed";
         aiError = this.ai && aiAddressUnsafe(this.settings, this.ai) ? UNSAFE_AI_ADDRESS : "AI 尚未完成配置，已保留可手填模板。";
@@ -315,6 +317,8 @@ export class EvidenceImportService {
       aiState,
       preserveKnowledgeCard,
       preserveMediaState,
+        // A cancel during the last picture must not still start a request or a program on this computer.
+        this.assertActive();
       plannedPath: preview.plannedPath,
       ...(aiError ? { aiError } : {})
     } as const;

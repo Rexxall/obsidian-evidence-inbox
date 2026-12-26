@@ -166,6 +166,7 @@ export function renderFrontmatter(input: WriteNoteInput, cssClass = ""): string 
   return `---\n${lines.join("\n")}\n---`;
 }
 
+const NO_BODY = "（未提取到正文，请打开原帖核对）";
 const NO_IMAGES_WARNING = "未提取到公开图片。";
 
 function renderImages(input: WriteNoteInput): string {
@@ -220,7 +221,7 @@ export function renderManagedBlock(input: WriteNoteInput): string {
     "",
     BODY_HEADING,
     "",
-    safeSourceText(source.body) || "（未提取到正文，请打开原帖核对）",
+    safeSourceText(source.body) || NO_BODY,
     "",
     IMAGES_HEADING,
     "",
@@ -336,6 +337,16 @@ function unmarked(line: string): string {
     // 0.4.1 escaped every punctuation mark.
     .replace(/\\([!-/:-@[-`{-~])/g, "$1")
     .trimEnd();
+}
+
+/** The text a saved region shows is what this body would show: refreshing the region then loses no words. */
+export function showsSameText(region: string, body: string): boolean {
+  const lines = region.split(/\r\n?|\n/);
+  const from = lines.findIndex((line) => line.trim() === BODY_HEADING);
+  const to = lines.findLastIndex((line) => line.trim() === IMAGES_HEADING);
+  if (from < 0 || to < from) return false;
+  const plain = (text: string[]) => text.map(unmarked).join("\n").trim();
+  return plain(lines.slice(from + 1, to)) === plain((safeSourceText(body) || NO_BODY).split("\n"));
 }
 
 /**

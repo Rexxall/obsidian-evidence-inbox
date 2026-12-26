@@ -459,6 +459,7 @@ export function parseXhsPage(html: string, options: ParseXhsPageOptions): Eviden
     warnings,
     extractionMethod: selected ? "initial_state" : "open_graph",
     // Only text from the post data may replace a saved post's text on refresh; a summary fallback never does.
-    bodyFromState
+    bodyFromState,
+    ...(selected && !stateBody && !pageNotice && hasPostPicture(note) ? { pictureOnly: true } : {})
   };
 }

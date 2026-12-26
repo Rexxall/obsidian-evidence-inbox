@@ -28,6 +28,8 @@ export interface EvidenceSource {
   sample?: boolean;
   /** The body came from the page's post data (not its summary). Absent means it did, for sources built in code. */
   bodyFromState?: boolean;
+  /** Real pictures and no words in the post data, on a page that shows no error or sign-in notice. */
+  pictureOnly?: boolean;
 }
 
 export interface KnowledgeClaim {

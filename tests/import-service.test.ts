@@ -104,6 +104,8 @@ function fakeApp(cacheEnabled = true, blockedFolder = ""): {
   const app = {
     vault,
     metadataCache: {
+      // Like Obsidian: a full path, or a shortened one such as the file name alone.
+      getFirstLinkpathDest: (link: string) => fileObjects.get(link) ?? [...fileObjects.values()].find((file) => file.path.endsWith(`/${link}`)) ?? null,
       getFileCache: (file: FakeFile) => cacheEnabled ? { frontmatter: frontmatter.get(file.path) ?? {} } : null
     },
     fileManager: {
@@ -1701,5 +1703,103 @@ describe("archive integrity", () => {
       expect(text).toContain("page=2");
     }
     expect(saved).toContain(`参考 ${url}，还有`);
+  });
+
+  const postPicture = (n: number) => ({ urlDefault: `https://sns-webpic-qc.xhscdn.com/1040g2sg31b8kq7r${n}abc0.png` });
+
+  it("stores a replaced picture once, however often a refresh with another picture count is retried", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "一张", imageList: [picture("AAA")] }), on);
+    x.http.fail.add("CCC");
+    const changed = statePage({ desc: "两张", imageList: [picture("BBB"), picture("CCC")] });
+    for (let n = 0; n < 4; n += 1) expect((await x.run(changed, on)).outcome).toBe("partial");
+    expect([...x.binaryFiles.keys()].sort()).toEqual([`Evidence Inbox/Assets/${id}-01-2.png`, `Evidence Inbox/Assets/${id}-01.png`]);
+    for (const name of ["01", "01-2"]) expect(x.text().split(`![[Evidence Inbox/Assets/${id}-${name}.png]]`)).toHaveLength(2);
+    x.http.fail.clear();
+    expect((await x.run(changed, on)).outcome).toBe("updated");
+    expect(x.text()).not.toContain("图片沿用上次存的");
+    const shown = [...x.text().matchAll(/!\[\[([^\]]+)\]\]/g)].map((match) => new TextDecoder().decode(x.binaryFiles.get(match[1]!)!.slice(4)));
+    expect(shown).toEqual(["BBB", "CCC"]);
+    expect(x.binaryFiles.size).toBe(3);
+  });
+
+  it("fetches the pictures of a picture-only post again after a first failure", async () => {
+    const x = setup();
+    const page = statePage({ title: "", desc: "", imageList: [postPicture(1), postPicture(2)] });
+    x.http.fail.add("1040g2sg31b8kq7r2abc0");
+    expect((await x.run(page, on)).outcome).toBe("partial");
+    expect(x.text()).toContain("![图片 2](<");
+    x.textFiles.set(x.path(), x.text().replace("## 我的笔记\n", "## 我的笔记\n我写的\n"));
+    x.http.fail.clear();
+    const again = await x.run(page, on);
+    expect(again.reason).toBeUndefined();
+    for (const n of [1, 2]) expect(x.text()).toContain(`![[Evidence Inbox/Assets/${id}-0${n}.png]]`);
+    expect(x.text()).toContain("我写的");
+    expect(x.fields().media_status).toBe("complete");
+  });
+
+  it("does not let a picture-only page replace saved text, or an error page fill in pictures", async () => {
+    const x = setup();
+    await x.run(statePage({ desc: "有字的正文", imageList: [postPicture(1)] }));
+    const words = x.text();
+    expect((await x.run(statePage({ desc: "", imageList: [postPicture(1)] }), on)).outcome).toBe("skipped");
+    expect(x.text()).toBe(words);
+    const y = setup();
+    await y.run(statePage({ desc: "", imageList: [postPicture(1)] }));
+    const before = y.text();
+    expect((await y.run(statePage({ desc: "", imageList: [postPicture(3)] }, "", '<div class="error-page"></div>'), on)).outcome).toBe("skipped");
+    expect(y.text()).toBe(before);
+  });
+
+  it("keeps the saved pictures when the image folder now set cannot be made", async () => {
+    const x = setup();
+    const note = statePage({ desc: "一张", imageList: [picture("AAA")] });
+    await x.run(note, on);
+    x.app.vault.createFolder = async () => { throw new Error("folder blocked"); };
+    const result = await x.run(note, on, { mediaFolder: "Elsewhere" });
+    expect(result.outcome).toBe("partial");
+    expect(x.text()).toContain(`![[Evidence Inbox/Assets/${id}-01.png]]`);
+    expect(x.text()).not.toContain("![图片 1](<");
+  });
+
+  it("follows picture links Obsidian shortened when the image folder was moved", async () => {
+    const x = setup();
+    const note = statePage({ desc: "一张", imageList: [picture("AAA")] });
+    await x.run(note, on);
+    const old = x.app.vault.getAbstractFileByPath(`Evidence Inbox/Assets/${id}-01.png`)!;
+    const bytes = x.binaryFiles.get(old.path)!;
+    await x.app.vault.delete(old);
+    await x.app.vault.createBinary(`图片/${id}-01.png`, bytes);
+    x.textFiles.set(x.path(), x.text().replace(`Evidence Inbox/Assets/${id}-01.png`, `${id}-01.png`));
+    for (const options of [off, on]) {
+      expect((await x.run(note, options, { mediaFolder: "图片" })).outcome).toBe("updated");
+      expect(x.text()).toContain(`![[图片/${id}-01.png]]`);
+      expect(x.binaryFiles.size).toBe(1);
+    }
+  });
+
+  it("starts no AI once the import is cancelled during the last picture", async () => {
+    const { app, textFiles } = fakeApp();
+    const controller = new AbortController();
+    const create = app.vault.createBinary.bind(app.vault);
+    app.vault.createBinary = async (path, data) => { const file = await create(path, data); controller.abort(); return file; };
+    const ai = fakeAi(() => "{}");
+    const settings = normalizeSettings({ aiEnabled: true, ai: { provider: "claude-code", model: "haiku" } });
+    const service = new EvidenceImportService(app, settings, new FakeHttp(), ai, controller.signal);
+    await expect(service.importPreviews([preview(source(id, true))], { template: "creator", localizeImages: true, generateWithAi: true })).rejects.toThrow("操作已取消");
+    expect(ai.calls).toHaveLength(0);
+    expect(textFiles.size).toBe(0);
+  });
+
+  it("sends nothing to AI when a note shown as an update was deleted after the preview", async () => {
+    const { app, textFiles } = fakeApp();
+    const ai = fakeAi(() => "{}");
+    const settings = normalizeSettings({ aiEnabled: true, ai: { provider: "claude-code", model: "haiku" } });
+    const service = new EvidenceImportService(app, settings, new FakeHttp(), ai);
+    const item = { ...preview(source(id)), duplicatePath: "Evidence Inbox/小红书/旧.md", duplicateManaged: true };
+    const batch = await service.importPreviews([item], { template: "creator", localizeImages: false, generateWithAi: true });
+    expect(ai.calls).toHaveLength(0);
+    expect(batch.results[0]?.outcome).toBe("created");
+    expect(textFiles.get(batch.results[0]!.path!)).toContain('ai_status: "not_requested"');
   });
 });

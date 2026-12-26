@@ -21,7 +21,7 @@ import { XhsPublicClient } from "../network/xhs-client";
 import { EvidenceVaultWriter } from "../vault/vault-writer";
 import { SAMPLE_NOTE_ID, SAMPLE_URL, SampleHttpGateway } from "../core/sample";
 import { extractNoteIdFromUrl } from "../core/urls";
-import { IMAGES_HEADING, managedRegion } from "../core/markdown";
+import { IMAGES_HEADING, managedRegion, showsSameText } from "../core/markdown";
 
 /** The title a result gets for a link that could not be previewed. */
 export const UNREADABLE_TITLE = "无法预览的链接";
@@ -73,6 +73,20 @@ function recoveryFor(error: unknown): string {
  */
 export function canReplaceSavedText(source: EvidenceSource): boolean {
   return source.extractionMethod === "initial_state" && source.bodyFromState !== false && isRealText(source.body);
+}
+
+/** The words of the warning below; a note that carries it shows old and new pictures side by side. */
+const KEPT_PICTURES = "图片沿用上次存的";
+
+/**
+ * A picture-only post brings no words, so it never replaces saved text. It may still bring pictures the note does not
+ * have in the vault yet, as long as the note shows the same text as the page.
+ */
+function bringsMissingPictures(content: string, source: EvidenceSource): boolean {
+  const region = managedRegion(content);
+  if (!region || !source.pictureOnly || !source.images.length) return false;
+  const shown = shownPictures(content);
+  return (!shown.length || shown.includes(null)) && showsSameText(content.slice(region.start, region.end), source.body);
 }
 
 /** The pictures the note's source region shows, in order: a vault path, or null for one still shown from its address. */
@@ -148,6 +162,11 @@ export class EvidenceImportService {
     });
   }
 
+  /** The vault path a link in this note leads to, or the link as written when nothing is there. */
+  private pictureAt(link: string, notePath: string): string {
+    return this.app.vault.getAbstractFileByPath(link)?.path ?? this.app.metadataCache.getFirstLinkpathDest(link, notePath)?.path ?? link;
+  }
+
   private assertActive(): void {
     if (this.signal?.aborted) throw new Error("操作已取消。");
   }
@@ -180,7 +199,7 @@ export class EvidenceImportService {
           source,
           plannedPath,
           ...(existing ? { duplicatePath: existing.file.path, duplicateManaged: existing.managed } : {}),
-          ...(existing?.managed && !canReplaceSavedText(source) ? { summaryOnly: true } : {})
+          ...(existing?.managed && !canReplaceSavedText(source) && !bringsMissingPictures(existing.content, source) ? { summaryOnly: true } : {})
         };
       } catch (error) {
         this.assertActive();
@@ -232,7 +251,7 @@ export class EvidenceImportService {
     }
     // A page with only Open Graph data (no post data) may be a sign-in, deleted or error page, whatever it says:
     // it can start a new note, but never replaces the text of one already saved.
-    if (existing?.managed && !canReplaceSavedText(source)) {
+    if (existing?.managed && !canReplaceSavedText(source) && !bringsMissingPictures(existing.content, source)) {
       return {
         outcome: "skipped",
         sourceId: source.sourceId,
@@ -244,21 +263,26 @@ export class EvidenceImportService {
       };
     }
     let mediaState: MediaState = "skipped";
-    const shown = existing ? shownPictures(existing.content) : [];
+    // Obsidian may shorten a link when a file or folder is moved, so a path is looked up the way Obsidian follows it.
+    const shown = existing ? shownPictures(existing.content).map((path) => path && this.pictureAt(path, existing.file.path)) : [];
     const embedded = new Set(shown.filter((path) => path !== null));
     const saved = source.sample ? [] : [...embedded].filter((path) => this.app.vault.getAbstractFileByPath(path));
     // A note does not say which address a saved picture came from. Once the number differs, "the first picture" may be
     // another one, so without a fresh download of all of them the saved set stays together.
     const pictureCount = source.images.length;
-    const renumbered = saved.length > 0 && shown.length !== pictureCount;
+    const region = existing && managedRegion(existing.content);
+    const mixed = Boolean(region && existing.content.slice(region.start, region.end).includes(KEPT_PICTURES));
+    const renumbered = saved.length > 0 && (mixed || shown.length !== pictureCount);
     const keepSaved = (): void => {
       const fresh = source.images.filter((image) => image.localPath && !image.downloadError && !embedded.has(image.localPath));
       source.images = [...saved.map((localPath) => ({ remoteUrl: "", localPath })), ...fresh];
-      source.warnings.push(`图片沿用上次存的 ${saved.length} 张：原帖这次给出 ${pictureCount} 张，没能逐张核对，可能和新正文对不上。`);
+      source.warnings.push(`${KEPT_PICTURES} ${saved.length} 张：原帖这次给出 ${pictureCount} 张，没能逐张核对，可能和新正文对不上。`);
       mediaState = "partial";
     };
     const mediaWarnings: string[] = [];
     const preserveKnowledgeCard = Boolean(existing?.managed);
+    // Shown as an update in the preview, and an update sends nothing to AI. The note is gone since: save it again, no more.
+    const lostSincePreview = !existing && Boolean(preview.duplicatePath);
     let preserveMediaState = false;
     if (options.localizeImages && source.images.length > 0) {
       try {
@@ -281,8 +305,6 @@ export class EvidenceImportService {
       source.images = reused.images;
       preserveMediaState = reused.reusedAll;
     } else if (source.images.length === 0) {
-    // Shown as an update in the preview, and an update sends nothing to AI. The note is gone since: save it again, no more.
-    const lostSincePreview = !existing && Boolean(preview.duplicatePath);
       mediaState = "skipped";
     }
 
@@ -295,6 +317,8 @@ export class EvidenceImportService {
         aiState = "failed";
         aiError = this.ai && aiAddressUnsafe(this.settings, this.ai) ? UNSAFE_AI_ADDRESS : "AI 尚未完成配置，已保留可手填模板。";
       } else {
+        // A cancel during the last picture must not still start a request or a program on this computer.
+        this.assertActive();
         try {
           knowledgeCard = await this.aiClient.generate(source, options.template, this.settings);
           aiState = "complete";
@@ -317,8 +341,6 @@ export class EvidenceImportService {
       aiState,
       preserveKnowledgeCard,
       preserveMediaState,
-        // A cancel during the last picture must not still start a request or a program on this computer.
-        this.assertActive();
       plannedPath: preview.plannedPath,
       ...(aiError ? { aiError } : {})
     } as const;

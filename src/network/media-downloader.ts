@@ -8,8 +8,9 @@ import { isSamplePicture } from "../core/sample";
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MEDIA_EXTENSIONS: readonly string[] = ["avif", "gif", "jpg", "png", "webp"];
 
-/** Match the source region's current picture, including a previous collision suffix, in whichever folder it is. */
-function embeddedPicture(app: App, embedded: ReadonlySet<string>, stem: string): TFile | undefined {
+/** The source region's current pictures at this number, previous collision suffixes included, in whichever folder. */
+function embeddedPictures(app: App, embedded: ReadonlySet<string>, stem: string): TFile[] {
+  const found: TFile[] = [];
   const name = stem.slice(stem.lastIndexOf("/") + 1);
   for (const path of embedded) {
     const filename = path.slice(path.lastIndexOf("/") + 1);
@@ -17,8 +18,9 @@ function embeddedPicture(app: App, embedded: ReadonlySet<string>, stem: string):
     const suffix = filename.slice(name.length).match(/^(?:-\d+)?\.([a-z]+)$/);
     if (!suffix || !MEDIA_EXTENSIONS.includes(suffix[1]!)) continue;
     const file = app.vault.getAbstractFileByPath(path);
-    if (file instanceof TFile) return file;
+    if (file instanceof TFile) found.push(file);
   }
+  return found;
 }
 
 async function samePicture(app: App, file: TFile, bytes: Uint8Array): Promise<boolean> {
@@ -73,14 +75,14 @@ export class MediaDownloader {
       await ensureFolder(this.app, this.mediaFolder);
     } catch (error) {
       const reason = `图片目录不可用：${sanitizeDiagnostic(error)}`;
-      return images.map((image) => ({ ...image, downloadError: reason }));
+      return images.map((image, index) => this.notDownloaded(image, reason, sourceId, index));
     }
     const localized: RemoteImage[] = [];
     for (let index = 0; index < images.length; index += 1) {
       if (this.signal?.aborted) throw new Error("操作已取消。");
       const image = images[index]!;
       if (!isAllowedMediaUrl(image.remoteUrl)) {
-        localized.push({ ...image, downloadError: "图片地址不在允许的小红书媒体域名中。" });
+        localized.push(this.notDownloaded(image, "图片地址不在允许的小红书媒体域名中。", sourceId, index));
         continue;
       }
       if (this.sample) {
@@ -88,7 +90,8 @@ export class MediaDownloader {
         continue;
       }
       const stem = joinVaultPath(this.mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}`);
-      const saved = embeddedPicture(this.app, this.embedded, stem);
+      const current = embeddedPictures(this.app, this.embedded, stem);
+      const saved = current[0];
       try {
         const response = await this.http.getBinary(image.remoteUrl, 25_000, "xhs-media", this.signal);
         if (response.status < 200 || response.status >= 300) {
@@ -101,8 +104,10 @@ export class MediaDownloader {
         if (contentType && !contentType.startsWith("image/")) throw new Error("响应 MIME 类型不是图片");
         const bytes = new Uint8Array(response.arrayBuffer);
         if (!isSupportedImage(bytes)) throw new Error("响应内容不是受支持的图片格式");
-        if (saved && await samePicture(this.app, saved, bytes)) {
-          localized.push({ remoteUrl: image.remoteUrl, localPath: saved.path });
+        // Any of them: after an earlier try kept old and new side by side, the first is not the one just downloaded.
+        const same = await this.firstSame(current, bytes);
+        if (same) {
+          localized.push({ remoteUrl: image.remoteUrl, localPath: same.path });
           continue;
         }
         const extension = mediaExtension(contentType, image.remoteUrl);
@@ -111,13 +116,24 @@ export class MediaDownloader {
         localized.push({ remoteUrl: image.remoteUrl, localPath: path });
       } catch (error) {
         if (this.signal?.aborted) throw new Error("操作已取消。");
-        const reason = sanitizeDiagnostic(error);
-        localized.push(saved
-          ? { remoteUrl: image.remoteUrl, localPath: saved.path, downloadError: `图片刷新失败，当前显示的是本地旧图。${reason}` }
-          : { ...image, downloadError: reason });
+        localized.push(this.notDownloaded(image, sanitizeDiagnostic(error), sourceId, index));
       }
     }
     return localized;
+  }
+
+  /** A picture that could not be downloaded keeps showing the copy the note already has. */
+  private notDownloaded(image: RemoteImage, reason: string, sourceId: string, index: number): RemoteImage {
+    const stem = joinVaultPath(this.mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}`);
+    const saved = this.sample ? undefined : embeddedPictures(this.app, this.embedded, stem)[0];
+    return saved
+      ? { remoteUrl: image.remoteUrl, localPath: saved.path, downloadError: `图片刷新失败，当前显示的是本地旧图。${reason}` }
+      : { ...image, downloadError: reason };
+  }
+
+  private async firstSame(files: TFile[], bytes: Uint8Array): Promise<TFile | undefined> {
+    for (const file of files) if (await samePicture(this.app, file, bytes)) return file;
+    return undefined;
   }
 
   private async createPicture(stem: string, extension: string, data: ArrayBuffer, firstIndex: number): Promise<string> {
@@ -190,7 +206,7 @@ export async function reuseExistingMedia(
     const image = images[index]!;
     const stem = joinVaultPath(mediaFolder, `${sourceId}-${String(index + 1).padStart(2, "0")}`);
     if (!sample) {
-      const saved = embeddedPicture(app, embedded, stem);
+      const saved = embeddedPictures(app, embedded, stem)[0];
       reused.push(saved ? { ...image, localPath: saved.path } : image);
       continue;
     }

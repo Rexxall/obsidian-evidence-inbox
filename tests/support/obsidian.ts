@@ -31,3 +31,25 @@ export function requestUrl(request: unknown): Promise<unknown> {
   const send = (globalThis as { __obsidianRequestUrl?: (request: unknown) => Promise<unknown> }).__obsidianRequestUrl;
   return send ? send(request) : Promise.reject(new Error("requestUrl is not available in tests"));
 }
+
+export const apiVersion = "1.13.0";
+
+/** Enough of Plugin to load the real plugin class: nothing is registered or drawn. */
+export class Plugin {
+  constructor(readonly app: unknown, readonly manifest: unknown) {}
+  register(): void {}
+  addSettingTab(): void {}
+  addRibbonIcon(): void {}
+  addCommand(): void {}
+  registerMarkdownPostProcessor(): void {}
+  registerObsidianProtocolHandler(): void {}
+}
+
+export class PluginSettingTab {
+  containerEl = { addClass: () => undefined };
+  constructor(readonly app: unknown) {}
+  update(): void {}
+  hide(): void {}
+}
+
+export class SettingPage {}

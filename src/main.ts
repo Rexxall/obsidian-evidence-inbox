@@ -1,6 +1,8 @@
 import { Notice, Plugin } from "obsidian";
 import { normalizeSettings, type EvidenceInboxSettings } from "./settings";
+import { readDataFile, setAside } from "./core/data-file";
 import { ObsidianHttpGateway } from "./network/http";
+import { localDate } from "./core/markdown";
 import { EvidenceImportModal } from "./ui/import-modal";
 import { Strings } from "./ui/i18n";
 import { EvidenceInboxOnboardingModal } from "./ui/onboarding-modal";
@@ -17,20 +19,18 @@ export default class EvidenceInboxPlugin extends Plugin {
   readonly http = new ObsidianHttpGateway();
   private importModal: EvidenceImportModal | null = null;
   readonly strings = new Strings();
+  /** data.json is there but could not be read: the defaults in memory must not replace it unseen. */
+  private dataUnreadable = false;
+  private settingTab: EvidenceInboxSettingTab | null = null;
 
   async onload(): Promise<void> {
-    const loaded: unknown = await this.loadData();
-    this.settings = normalizeSettings(loaded, this.app.vault.configDir);
-    // Address, model and key name from 0.3.x and earlier become one AI slot; the old key keeps being read.
-    const { ai, changed } = migrateAiSettings(loaded, this.app.secretStorage);
-    this.settings.ai = ai;
-    // No network here: the client only sends requests from Check, Refresh or an import.
-    this.ai = createAiClient(this.app.secretStorage, this.settings.modelCache);
-    const cached = (loaded as { modelCache?: unknown } | null | undefined)?.modelCache;
-    const cacheChanged = JSON.stringify(cached) !== JSON.stringify(this.settings.modelCache);
-    if (loaded && (changed || cacheChanged)) await this.saveSettings();
+    const read = await readDataFile(() => this.loadData(), false);
+    this.dataUnreadable = read.state === "unreadable";
+    if (this.dataUnreadable) new Notice(this.strings.t("dataUnreadable"), 10_000);
+    await this.useData(read.state === "ok" ? read.data : null);
     this.applyTidyProperties();
-    this.addSettingTab(new EvidenceInboxSettingTab(this.app, this));
+    this.settingTab = new EvidenceInboxSettingTab(this.app, this);
+    this.addSettingTab(this.settingTab);
     this.registerMarkdownPostProcessor((element, context) => decorateNoteZones(element, context));
     this.addRibbonIcon("inbox", this.strings.t("ribbon"), () => this.openImportModal());
     this.addCommand({
@@ -51,7 +51,41 @@ export default class EvidenceInboxPlugin extends Plugin {
     // Nothing opens by itself on startup. The quick start stays one click away: the command, settings, and the import window.
   }
 
+  private async useData(loaded: object | null): Promise<void> {
+    this.settings = normalizeSettings(loaded, this.app.vault.configDir);
+    // Address, model and key name from 0.3.x and earlier become one AI slot; the old key keeps being read.
+    const { ai, changed } = migrateAiSettings(loaded, this.app.secretStorage);
+    this.settings.ai = ai;
+    // No network here: the client only sends requests from Check, Refresh or an import.
+    this.ai = createAiClient(this.app.secretStorage, this.settings.modelCache);
+    const cached = (loaded as { modelCache?: unknown } | null | undefined)?.modelCache;
+    const cacheChanged = JSON.stringify(cached) !== JSON.stringify(this.settings.modelCache);
+    if (loaded && (changed || cacheChanged)) await this.saveSettings();
+  }
+
+  /** Copies an unreadable data.json aside before the first save over it. Returns false when nothing may be saved. */
+  private async mayOverwrite(): Promise<boolean> {
+    const { vault } = this.app;
+    const found = await setAside(vault.adapter, this.manifest.dir ?? `${vault.configDir}/plugins/${this.manifest.id}`, localDate(new Date().toISOString()));
+    if (found.state === "unreadable") {
+      new Notice(this.strings.t("dataNotSaved"), 10_000);
+      return false;
+    }
+    this.dataUnreadable = false;
+    if (found.state === "ok") {
+      // Whole again, for example once a sync has finished: what was saved comes back instead of being written over.
+      await this.useData(found.data);
+      this.applyTidyProperties();
+      this.settingTab?.update();
+      new Notice(this.strings.t("dataBack"), 10_000);
+      return false;
+    }
+    if (found.state === "aside" && found.backup) new Notice(`${this.strings.t("dataCopied")} ${found.backup}`, 10_000);
+    return true;
+  }
+
   async saveSettings(): Promise<void> {
+    if (this.dataUnreadable && !await this.mayOverwrite()) return;
     if (this.ai) this.settings.modelCache = cacheWithoutCredentials(this.ai.cache.toJSON());
     await this.saveData(this.settings);
   }

@@ -432,6 +432,22 @@ describe("0.5.0 regressions, seventh review", () => {
     expect(parse(page({ imageList: [{ urlDefault: url }] }, '<i class="verify-icon"></i><span id="captcha-hint-badge"></span>')).extractionMethod).toBe("initial_state");
   });
 
+  it("is not put off by a captcha box inside a hidden parent, but is by one after it", () => {
+    const url = "https://sns-webpic-qc.xhscdn.com/202412071234/0a1b2c3d4e5f60718293a4b5c6d7e8f9/1040g2sg31b8kq7rabc0g5p9dl0d4!nd_dft_wlteh_webp_3";
+    const box = '<div><p></p></div><div class="captcha-container"></div>';
+    const read = (body: string) => {
+      try { return parse(page({ imageList: [{ urlDefault: url }] }, body)).extractionMethod; } catch { return "refused"; }
+    };
+    for (const parent of ["<div hidden>", '<div class="mask" hidden="">', '<div style="display: none">']) {
+      expect(read(`${parent}${box}</div>`)).toBe("initial_state");
+      expect(read(`${parent}</div>${box}`)).toBe("refused");
+      expect(read(`${parent}${box}`)).toBe("refused");
+    }
+    // Only a real attribute hides what is inside.
+    expect(read(`<div title="now hidden or not">${box}</div>`)).toBe("refused");
+    expect(read(`<input hidden>${box}`)).toBe("refused");
+  });
+
   it("still refuses a placeholder file and a whole error page", () => {
     const placeholder = "https://sns-webpic-qc.xhscdn.com/static/images/default-cover-placeholder.png";
     const refusedOrSummary = (html: string) => {

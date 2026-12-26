@@ -177,16 +177,41 @@ function isPostMediaUrl(value: unknown, allowHttp = false): boolean {
 
 const ERROR_PAGE_TOKENS = new Set(["error-page", "errorpage", "error-container", "page-404", "not-found", "notfound", "captcha", "captcha-container", "verify-page", "verify-container", "login-page"]);
 
+/** A hidden container. The page's own `html` and `body` do not count: a page may show itself only once it has loaded. */
+function hidesContent(tag: string): boolean {
+  return !/^<(?:html|body)\b/i.test(tag) && (/\shidden(?=[\s=>/])/i.test(tag.replace(/"[^"]*"|'[^']*'/g, '""')) ||
+    /\sstyle\s*=\s*(?:"[^"]*\bdisplay\s*:\s*none\b|'[^']*\bdisplay\s*:\s*none\b)/i.test(tag));
+}
+
+/** Where the element opened by `tag` ends; its own start when it is never closed, so nothing after it is taken as hidden. */
+function closingTag(html: string, tag: string, start: number): number {
+  const name = tag.match(/^<([a-z][a-z0-9-]*)/i)?.[1];
+  if (!name || tag.endsWith("/>")) return start;
+  const same = new RegExp(`<(/?)${name}(?=[\\s>/])[^<>]*>`, "gi");
+  same.lastIndex = start;
+  let depth = 0;
+  for (let match = same.exec(html); match; match = same.exec(html)) {
+    if (!match[1]) depth += match[0].endsWith("/>") ? 0 : 1;
+    else if (--depth === 0) return match.index;
+  }
+  return start;
+}
+
 /**
  * Whole-page signs of an error, sign-in or check page: an element whose id or one whole class name is such a page's
  * container (`error-page`, `captcha-container`…; `verify-icon` is not one).
  */
 function errorPageStructure(html: string): "error" | "login-dialog" | undefined {
   let loginDialog = false;
-  for (const [tag] of html.matchAll(/<[a-z][^<>]*>/gi)) {
+  let hiddenUntil = 0;
+  for (const match of html.matchAll(/<[a-z][^<>]*>/gi)) {
+    const tag = match[0];
+    // What sits inside a hidden element is not shown either.
+    if (match.index < hiddenUntil) continue;
+    if (hidesContent(tag)) hiddenUntil = closingTag(html, tag, match.index);
     if (/\shidden(?:\s|=|>)|\sstyle\s*=\s*["'][^"']*\bdisplay\s*:\s*none\b/i.test(tag)) continue;
-    for (const match of tag.matchAll(/\s(?:id|class)\s*=\s*(?:["']([^"']*)["']|([^\s"'>]+))/gi)) {
-      for (const token of (match[1] ?? match[2]!).toLowerCase().split(/\s+/)) {
+    for (const attribute of tag.matchAll(/\s(?:id|class)\s*=\s*(?:["']([^"']*)["']|([^\s"'>]+))/gi)) {
+      for (const token of (attribute[1] ?? attribute[2]!).toLowerCase().split(/\s+/)) {
         if (token === "login-container") loginDialog = true;
         else if (ERROR_PAGE_TOKENS.has(token)) return "error";
       }

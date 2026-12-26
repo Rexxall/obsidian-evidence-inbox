@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Recommended models are up to date: Claude Sonnet 5.6, Claude Opus 5.6 and GPT-6.2 Sol. A model you already chose stays as it is.
+
 ## 0.7.0
 
 - Refreshing a note no longer removes your own writing between two source markers quoted as inline code.

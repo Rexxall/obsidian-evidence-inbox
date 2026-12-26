@@ -115,10 +115,15 @@ function moveKey(ai: AiServiceSlot, plainKey: string, store: Store): void {
   else ai.secretName = name;
 }
 
-/** A saved Keychain name that holds nothing, while the shared name does, is dropped so the shared key is used. */
+/**
+ * A Keychain name of this plugin's own that holds nothing, while the shared name does, is dropped so the shared key is
+ * used. A name the user chose stays (its key may be on another device), and so does any name beside a custom address:
+ * the shared key belongs to the provider's own server and is never sent elsewhere unasked.
+ */
 export function preferReadableKey(ai: AiServiceSlot, store: Pick<KeyStore, "getSecret">): boolean {
   const shared = resolveProvider({ provider: ai.provider }).secretName;
-  if (!ai.secretName || !shared || read(store, ai.secretName) || !read(store, shared)) return false;
+  const own = ai.secretName === LEGACY_SECRET_NAME || ai.secretName?.startsWith("evidence-inbox-");
+  if (!ai.secretName || !own || ai.baseUrl || !shared || read(store, ai.secretName) || !read(store, shared)) return false;
   delete ai.secretName;
   return true;
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- Refreshing a note no longer removes your own writing between two source markers quoted as inline code.
+- Highlights, block IDs and other formatting you add to the source text stay on the same line after a refresh. If that line is gone from the post, the earlier text is kept below the source region.
+- If a sync replaces the note with another post's just before saving, nothing is written.
+- More error, sign-in and verification notices are recognised, so they no longer replace a saved post.
+- A post whose full text could not be read is marked `partial`, not `complete`.
+- If the number of pictures changed and they were not all downloaded again, the saved pictures are kept together and the import is marked `partial`.
+- AI requests are sent only over HTTPS, or to this computer. A plain `http://` address elsewhere on your network no longer works.
+- `xsec_token` and other share parameters are removed from links inside a post before it is saved or sent to AI.
+
 ## 0.6.1
 
 - **An error or verification page never replaces a saved post.** Importing a post again while Xiaohongshu shows such a page leaves its text and pictures alone, and such a page is not saved as a new post.

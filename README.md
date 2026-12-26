@@ -70,7 +70,7 @@ There is no telemetry, no account, no payment and no background sync. Nothing is
 - **No background activity.** It only fetches when you press import.
 - **Only Xiaohongshu, only HTTPS.** Every redirect is checked again for the host and path; addresses are resolved first and private or reserved IPs are refused; the connection is pinned to the checked address so DNS cannot be switched in between.
 - **Size and type limits** on pages and images (MIME type, file signature, 15 MB).
-- **AI** receives only the selected note's title, author, tags, text and your goal, never images or other notes. The key is kept in Obsidian's Keychain (SecretStorage), not in `data.json`. The AI address must use HTTPS; plain HTTP works only for this computer (`localhost`, `127.0.0.1`), so a server elsewhere on your network needs HTTPS.
+- **AI** receives only the selected note's title, author, tags, text and your goal, never images or other notes. The key is kept in Obsidian's Keychain (SecretStorage), not in `data.json`; a user name, password or parameter you type into the AI address itself is saved there with the address, and the settings say so. The AI address must use HTTPS; plain HTTP works only for this computer (`localhost`, `127.0.0.1`), so a server elsewhere on your network needs HTTPS.
 
 Only archive content you are entitled to keep, and keep the source link.
 
@@ -310,7 +310,7 @@ source_tags: ["来源原始标签"]
 
 AI 默认关闭。可选 OpenAI、Anthropic、Gemini、DeepSeek、通义千问、Kimi、智谱、硅基流动、OpenRouter、本机的 Ollama 和 LM Studio、任意 OpenAI 兼容服务，以及本机装好的 Claude Code 和 Codex。在设置里打开 AI、选好服务并有可用的密钥后，导入弹窗才允许启用 AI。“检查”会列出这把密钥能用的模型，服务商提供时还显示余额。
 
-启用后只发送所选笔记的标题、作者、标签、正文和你填写的“当前目标”；不会发送图片、Cookie、分享参数或 Vault 其他笔记。API Key 存在 Obsidian 钥匙串（`SecretStorage`）里，用共享名称（如 `openai-api-key`），在我的其他插件里存过一次就能直接用；不写入插件 `data.json`。AI 地址必须用 HTTPS，只有本机（`localhost`、`127.0.0.1`）可以用 HTTP；局域网里别的机器也要配 HTTPS。插件因此要求 Obsidian `1.13.0+`（设置页用 1.13 的声明式写法，能在 Obsidian 设置搜索里搜到）。
+启用后只发送所选笔记的标题、作者、标签、正文和你填写的“当前目标”；不会发送图片、Cookie、分享参数或 Vault 其他笔记。API Key 存在 Obsidian 钥匙串（`SecretStorage`）里，用共享名称（如 `openai-api-key`），在我的其他插件里存过一次就能直接用；不写入插件 `data.json`；直接写在 AI 地址里的用户名、密码或参数会随地址存进去，设置页会提示。AI 地址必须用 HTTPS，只有本机（`localhost`、`127.0.0.1`）可以用 HTTP；局域网里别的机器也要配 HTTPS。插件因此要求 Obsidian `1.13.0+`（设置页用 1.13 的声明式写法，能在 Obsidian 设置搜索里搜到）。
 
 AI 输出始终标为“待核验”。它不是事实核验，也不会把平台内容自动伪装成你的个人结论。
 
@@ -400,7 +400,7 @@ pnpm run build
 - 取り込み画面、クイックスタート、リボン、コマンドは Obsidian の言語（日本語・中国語・英語）に合わせて表示します。設定、保存されるノート、取り込みレポートは中国語です。
 - 研究の根拠カード、日本での行動カード（名前・場所・料金・予約・締切・確認済みか）などのテンプレートつき。
 - 通信は、貼ったリンクの小紅書ページ（1 件ずつ、約 1 秒おき）、画像、任意で設定した AI だけです。小紅書の HTTPS だけに限り、リダイレクトのたびに宛先を確認し、内部ネットワークへの接続を拒否します。
-- AI は任意で、初期設定ではオフです。OpenAI、Anthropic、Gemini、DeepSeek などのほか、この PC の Claude Code や Codex も使えます。キーは Obsidian のキーチェーンに共通の名前で保存し、ほかのプラグインと共有できます。AI のアドレスは HTTPS が必要で、HTTP はこの PC（`localhost`、`127.0.0.1`）だけで使えます。投稿の本文に貼られたリンクの共有用パラメーターは、保存や AI への送信の前に取り除きます。
+- AI は任意で、初期設定ではオフです。OpenAI、Anthropic、Gemini、DeepSeek などのほか、この PC の Claude Code や Codex も使えます。キーは Obsidian のキーチェーンに共通の名前で保存し、ほかのプラグインと共有できます。AI のアドレスに直接書いたユーザー名、パスワード、パラメーターは、アドレスと一緒に `data.json` に保存され、設定画面に注意が出ます。AI のアドレスは HTTPS が必要で、HTTP はこの PC（`localhost`、`127.0.0.1`）だけで使えます。投稿の本文に貼られたリンクの共有用パラメーターは、保存や AI への送信の前に取り除きます。
 - 小紅書とは無関係の非公式ツールです。小紅書の利用規約はコンテンツの無断複製や自動収集を制限しています。自分で貼ったリンクを個人のメモとして残す用途に限り、大量収集や商用には使わないでください。
 
 <details>

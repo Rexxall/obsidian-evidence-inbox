@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import EvidenceInboxPlugin from "../src/main";
+import { aiAddressHasCredentials } from "../src/settings";
+import { EvidenceInboxSettingTab } from "../src/ui/settings-tab";
+import { Notice } from "./support/obsidian";
 
 const SAVED = JSON.stringify({ captureFolder: "我的收藏", aiEnabled: true, ai: { provider: "openai", model: "m", secretName: "my-key" } });
 
@@ -67,18 +70,48 @@ describe("settings file", () => {
     expect([...x.files.keys()]).toEqual(["plug/data.json"]);
   });
 
-  it("writes no credentials of an AI address, neither in the address nor in the model list", async () => {
-    const entry = { at: 1, models: [{ id: "m" }] };
+  const ADDRESS = "https://user:pw9@proxy.example/v1?key=abc";
+  const entry = { at: 1, models: [{ id: "m" }] };
+
+  it("keeps a saved AI address with credentials as it is, and says so once", async () => {
+    Notice.shown.length = 0;
+    const notices = () => Notice.shown.filter((text) => /凭据|credentials/.test(text)).length;
+    const x = await load(JSON.stringify({ ai: { provider: "custom", model: "m", baseUrl: ADDRESS } }));
+    expect(x.plugin.settings.ai.baseUrl).toBe(ADDRESS);
+    expect(JSON.parse(x.saved()!)).toMatchObject({ ai: { baseUrl: ADDRESS } });
+    expect(notices()).toBe(1);
+    const again = await load(x.saved()!);
+    expect(again.plugin.settings.ai.baseUrl).toBe(ADDRESS);
+    expect(notices()).toBe(1);
+    await load(JSON.stringify({ ai: { provider: "custom", model: "m", baseUrl: "https://proxy.example/v1?api-version=2026-01" } }));
+    expect(notices()).toBe(1);
+  });
+
+  it("writes no credentials of an AI address in the model list, and still finds the list after a restart", async () => {
     const x = await load(JSON.stringify({
-      ai: { provider: "custom", model: "m", baseUrl: "https://user:pw@proxy.example/v1?key=abc" },
-      modelCache: { "custom|https://user:pw@proxy.example/v1?key=abc": entry }
+      ai: { provider: "custom", model: "m", baseUrl: ADDRESS },
+      modelCache: { [`custom|${ADDRESS}`]: entry }
     }));
-    expect(x.saved()).not.toMatch(/alice|pw9|abc/);
-    expect(JSON.parse(x.saved()!)).toMatchObject({ ai: { baseUrl: "https://proxy.example/v1" }, modelCache: { "custom|https://proxy.example/v1": entry } });
-    // A list fetched while the settings page still holds the address as typed.
-    x.plugin.ai.cache.set(x.plugin.ai.provider({ provider: "custom", model: "m", baseUrl: "https://user:pw@other.example/v1" }), entry.models);
+    const lists = () => JSON.stringify((JSON.parse(x.saved()!) as { modelCache: unknown }).modelCache);
+    expect(JSON.parse(lists())).toEqual({ "custom|https://proxy.example/v1": entry });
+    const again = await load(x.saved()!);
+    expect(again.plugin.ai.cache.get(again.plugin.ai.provider(again.plugin.settings.ai))).toEqual(entry.models);
+    // A list fetched for an address just typed.
+    x.plugin.ai.cache.set(x.plugin.ai.provider({ provider: "custom", model: "m", baseUrl: "https://user:pw9@other.example/v1" }), entry.models);
     await x.plugin.saveSettings();
-    expect(x.saved()).toContain("other.example");
-    expect(x.saved()).not.toMatch(/alice|pw9/);
+    expect(lists()).toContain("other.example");
+    expect(lists()).not.toMatch(/user|pw9|abc/);
+  });
+
+  it("saves an address typed in the settings whole, the same one Check and an import use", async () => {
+    const x = await load(SAVED);
+    const tab = Object.assign(Object.create(EvidenceInboxSettingTab.prototype) as EvidenceInboxSettingTab, { owner: x.plugin, update: () => undefined });
+    const typed = { provider: "custom", model: "m", baseUrl: ADDRESS };
+    await tab.saveAi({ ...typed });
+    expect(x.plugin.settings.ai).toEqual(typed);
+    expect(x.plugin.ai.provider(x.plugin.settings.ai).baseUrl).toBe(x.plugin.ai.provider(typed).baseUrl);
+    expect(aiAddressHasCredentials(x.plugin.settings, x.plugin.ai)).toBe(true);
+    await tab.saveAi({ ...typed, baseUrl: "https://proxy.example/v1" });
+    expect(aiAddressHasCredentials(x.plugin.settings, x.plugin.ai)).toBe(false);
   });
 });

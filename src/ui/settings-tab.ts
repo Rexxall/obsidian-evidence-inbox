@@ -1,12 +1,12 @@
 import { App, Notice, Platform, PluginSettingTab, SettingPage, apiVersion, type Setting, type SettingDefinitionItem } from "obsidian";
 import type EvidenceInboxPlugin from "../main";
-import { aiAddressUnsafe, type EvidenceInboxSettings } from "../settings";
+import { aiAddressHasCredentials, aiAddressUnsafe, type EvidenceInboxSettings } from "../settings";
 import { KNOWLEDGE_TEMPLATES } from "../core/knowledge-templates";
 import { feedbackUrl, platformName, type FeedbackKind } from "../core/feedback";
 import { normalizeVaultFolder } from "../core/paths";
-import { UNSAFE_AI_ADDRESS } from "../core/security";
+import { AI_ADDRESS_CREDENTIALS, UNSAFE_AI_ADDRESS } from "../core/security";
 import { AI_LANG } from "../ai/kit";
-import { withoutCredentials, type AiServiceSlot } from "../ai/migrate";
+import type { AiServiceSlot } from "../ai/migrate";
 import { renderAiSettings } from "../vendor/rex-ai-kit/settingsUI";
 import type { KnowledgeTemplateId } from "../types";
 import { createObsidianPicker } from "./obsidian-picker";
@@ -235,7 +235,9 @@ export class EvidenceInboxSettingTab extends PluginSettingTab {
 
   /** Saves the AI slot changed on its own page and refreshes the entry's value and warning. */
   async saveAi(slot: AiServiceSlot): Promise<void> {
-    this.owner.settings.ai = withoutCredentials(slot);
+    this.owner.settings.ai = slot;
+    // The page says it while the address is typed; no need to say it again at the next start.
+    if (aiAddressHasCredentials(this.owner.settings, this.owner.ai)) this.owner.settings.aiAddressNoticed = true;
     await this.owner.saveSettings();
     this.update();
   }
@@ -261,7 +263,12 @@ class AiServicePage extends SettingPage {
     el.empty();
     el.addClass("evidence-inbox-settings", "ap", "ap-settings");
     const unsafe = el.createDiv({ cls: "setting-item-description mod-warning", text: UNSAFE_AI_ADDRESS });
-    const checkAddress = () => { unsafe.toggle(aiAddressUnsafe(this.tab.owner.settings, this.tab.owner.ai)); };
+    const credentials = el.createDiv({ cls: "setting-item-description mod-warning", text: AI_ADDRESS_CREDENTIALS });
+    const checkAddress = () => {
+      const { settings, ai } = this.tab.owner;
+      unsafe.toggle(aiAddressUnsafe(settings, ai));
+      credentials.toggle(aiAddressHasCredentials(settings, ai));
+    };
     checkAddress();
     this.ui = renderAiSettings(el, {
       app: this.tab.app,

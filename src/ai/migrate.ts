@@ -49,22 +49,21 @@ export function readSlot(value: unknown): AiServiceSlot | null {
   if (secretName) slot.secretName = secretName;
   if (baseUrl) slot.baseUrl = baseUrl;
   if (grantExpiry) slot.grantExpiry = grantExpiry;
-  return withoutCredentials(slot);
+  return slot;
 }
 
-/** The slot as it may be saved. For a program on this computer the field holds its path, which stays as it is. */
-export function withoutCredentials(slot: AiServiceSlot): AiServiceSlot {
-  if (!slot.baseUrl || getProvider(slot.provider)?.localAgent) return slot;
-  const baseUrl = withoutUrlCredentials(slot.baseUrl);
-  return baseUrl === slot.baseUrl ? slot : { ...slot, baseUrl: baseUrl || undefined };
-}
-
-/** Model lists are kept under "provider|address"; the address is saved without credentials there too. */
+/** Model lists are kept under "provider|address"; they are saved without the credentials an address may carry. */
 export function cacheWithoutCredentials(cache: ModelCacheData): ModelCacheData {
   return Object.fromEntries(Object.entries(cache).map(([key, entry]) => {
     const at = key.indexOf("|") + 1;
     return [at ? key.slice(0, at) + withoutUrlCredentials(key.slice(at)) : key, entry];
   }));
+}
+
+/** The saved model lists for use: the list of an address that carries credentials is found under that address again. */
+export function cacheForAddress(cache: ModelCacheData | undefined, provider: { id: string; baseUrl: string }): ModelCacheData | undefined {
+  const entry = cache?.[`${provider.id}|${withoutUrlCredentials(provider.baseUrl)}`];
+  return entry ? { ...cache, [`${provider.id}|${provider.baseUrl}`]: entry } : cache;
 }
 
 /**
@@ -95,8 +94,7 @@ export function migrateAiSettings(saved: unknown, store: Store): { ai: AiService
       : withModel(slotFromEndpoint({ url, model, secretName: LEGACY_SECRET_NAME }));
   }
 
-  const savedUrl = (raw.ai as { baseUrl?: unknown } | null | undefined)?.baseUrl;
-  let changed = hasLegacy || (current !== null && typeof savedUrl === "string" && savedUrl.trim() !== (current.baseUrl ?? "")) || (!current && Object.keys(raw).length > 0);
+  let changed = hasLegacy || (!current && Object.keys(raw).length > 0);
   if (plainKey) {
     moveKey(ai, plainKey, store);
     changed = true;

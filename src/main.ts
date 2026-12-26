@@ -9,9 +9,9 @@ import { EvidenceInboxOnboardingModal } from "./ui/onboarding-modal";
 import { EvidenceInboxSettingTab } from "./ui/settings-tab";
 import { decorateNoteZones } from "./ui/note-zones";
 import { createAiClient } from "./ai/kit";
-import { cacheWithoutCredentials, migrateAiSettings } from "./ai/migrate";
-import { aiIsConfigured } from "./settings";
-import type { AiClient } from "./vendor/rex-ai-kit/index";
+import { cacheForAddress, cacheWithoutCredentials, migrateAiSettings } from "./ai/migrate";
+import { aiAddressHasCredentials, aiIsConfigured } from "./settings";
+import { resolveProvider, type AiClient } from "./vendor/rex-ai-kit/index";
 
 export default class EvidenceInboxPlugin extends Plugin {
   declare settings: EvidenceInboxSettings;
@@ -57,10 +57,15 @@ export default class EvidenceInboxPlugin extends Plugin {
     const { ai, changed } = migrateAiSettings(loaded, this.app.secretStorage);
     this.settings.ai = ai;
     // No network here: the client only sends requests from Check, Refresh or an import.
-    this.ai = createAiClient(this.app.secretStorage, this.settings.modelCache);
+    this.ai = createAiClient(this.app.secretStorage, cacheForAddress(this.settings.modelCache, resolveProvider(ai)));
     const cached = (loaded as { modelCache?: unknown } | null | undefined)?.modelCache;
     const cacheChanged = JSON.stringify(cached) !== JSON.stringify(this.settings.modelCache);
-    if (loaded && (changed || cacheChanged)) await this.saveSettings();
+    const tell = !this.settings.aiAddressNoticed && aiAddressHasCredentials(this.settings, this.ai);
+    if (tell) {
+      this.settings.aiAddressNoticed = true;
+      new Notice(this.strings.t("addressCredentials"), 15_000);
+    }
+    if (loaded && (changed || cacheChanged || tell)) await this.saveSettings();
   }
 
   /** Copies an unreadable data.json aside before the first save over it. Returns false when nothing may be saved. */

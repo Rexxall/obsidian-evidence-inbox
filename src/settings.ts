@@ -1,6 +1,6 @@
 import type { KnowledgeTemplateId } from "./types";
 import { normalizeVaultFolder } from "./core/paths";
-import { safeAiEndpoint } from "./core/security";
+import { hasUrlCredentials, safeAiEndpoint } from "./core/security";
 import { cacheWithoutCredentials, DEFAULT_AI, readSlot, type AiServiceSlot } from "./ai/migrate";
 import type { AiClient, ModelCacheData } from "./vendor/rex-ai-kit/index";
 
@@ -16,6 +16,8 @@ export interface EvidenceInboxSettings {
   ai: AiServiceSlot;
   /** Model lists fetched by Check or Refresh, so opening the settings needs no request. */
   modelCache?: ModelCacheData;
+  /** The user has been told that the AI address carries credentials; said once. */
+  aiAddressNoticed?: boolean;
   userContext: string;
   /** Added to the cssclasses of the notes and reports the plugin writes. Empty adds none. */
   noteCssClass: string;
@@ -68,6 +70,7 @@ export function normalizeSettings(value: unknown, configDir?: string): EvidenceI
     // Old address, model and key fields are dropped here; main.ts turns them into `ai` with migrateAiSettings.
     ai: readSlot(loaded.ai) ?? { ...DEFAULT_AI },
     ...(isModelCache(loaded.modelCache) ? { modelCache: cacheWithoutCredentials(loaded.modelCache) } : {}),
+    ...(loaded.aiAddressNoticed === true ? { aiAddressNoticed: true } : {}),
     userContext: typeof loaded.userContext === "string" ? loaded.userContext.trim().slice(0, 4_000) : "",
     noteCssClass: typeof loaded.noteCssClass === "string" ? loaded.noteCssClass.trim() : "",
     serifNumbers: loaded.serifNumbers !== false,
@@ -84,6 +87,12 @@ function isModelCache(value: unknown): value is ModelCacheData {
 export function aiAddressUnsafe(settings: EvidenceInboxSettings, ai: Pick<AiClient, "provider">): boolean {
   const provider = ai.provider(settings.ai);
   return !provider.localAgent && Boolean(provider.baseUrl) && !safeAiEndpoint(provider.baseUrl);
+}
+
+/** The address of the chosen service carries a user name, password or parameters, which are saved with it. */
+export function aiAddressHasCredentials(settings: EvidenceInboxSettings, ai: Pick<AiClient, "provider">): boolean {
+  const provider = ai.provider(settings.ai);
+  return !provider.localAgent && hasUrlCredentials(provider.baseUrl);
 }
 
 /** AI is switched on, the service has a key (or needs none), a safe address and a model. */

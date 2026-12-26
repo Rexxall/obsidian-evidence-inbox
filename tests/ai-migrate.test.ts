@@ -99,10 +99,9 @@ describe("AI settings migration", () => {
     ]) expect(migrateAiSettings({ ai }, store)).toEqual({ ai, changed: false });
   });
 
-  it("removes credentials from a saved address and asks to save", () => {
-    const { ai, changed } = migrateAiSettings({ ai: { provider: "custom", model: "m", baseUrl: "https://user:pw@proxy.example/v1?api_key=x#f" } }, keychain());
-    expect(ai.baseUrl).toBe("https://proxy.example/v1");
-    expect(changed).toBe(true);
+  it("never rewrites a saved address, also when it carries credentials", () => {
+    const ai = { provider: "custom", model: "m", baseUrl: "https://user:pw@proxy.example/v1?api_key=x#f" };
+    expect(migrateAiSettings({ ai }, keychain())).toEqual({ ai, changed: false });
   });
 
   it("leaves the path of a program on this computer alone", () => {

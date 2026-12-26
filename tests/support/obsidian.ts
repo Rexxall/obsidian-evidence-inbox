@@ -17,7 +17,9 @@ export class Modal {
 }
 
 export class Notice {
-  constructor(readonly message: string) {}
+  /** What was said, for tests that count it. */
+  static shown: string[] = [];
+  constructor(readonly message: string) { Notice.shown.push(message); }
 }
 
 export class Setting {}

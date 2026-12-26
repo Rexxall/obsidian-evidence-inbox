@@ -38,7 +38,7 @@ Do not change `version` in `manifest.json`, `package.json` or `versions.json`, a
 - A note has three regions: the plugin-managed source region, a knowledge card that becomes the user's once created, and `## 我的笔记`, which is always the user's. Importing the same post again replaces only the managed region (`mergeManagedBlock` in `src/core/markdown.ts`, written by `src/vault/vault-writer.ts` with `vault.process` and `fileManager.processFrontMatter`). Keep that guarantee; `tests/import-service.test.ts` and `tests/markdown.test.ts` cover it.
 - Existing notes are never renamed or reordered. Images are written with `vault.createBinary` only to a free path; an existing file is never replaced.
 - Duplicates are found by `evidence_source_id` through the metadata cache, not by reading every note.
-- API keys live in Obsidian's Keychain (`app.secretStorage`). Never write a key to `data.json`, a note or a report.
+- API keys live in Obsidian's Keychain (`app.secretStorage`). Never write a key to `data.json`, a note or a report. The one exception is an AI address the user typed with a user name, password or parameters in it: it is saved and used as typed, with a warning, never cut silently.
 
 ## Speed and interface
 

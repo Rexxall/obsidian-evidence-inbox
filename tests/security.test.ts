@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasUrlCredentials,
   isAllowedMediaUrl,
   isAllowedXhsPageUrl,
   platformBlockMessage,
@@ -83,6 +84,22 @@ describe("platform block redirects", () => {
     expect(platformBlockMessage("https://evil.example/website-login/error?error_code=1")).toBeNull();
     expect(platformBlockMessage("https://www.xiaohongshu.com/user/profile/abc")).toBeNull();
     expect(platformBlockMessage("https://xhslink.com/website-login")).toBeNull();
+  });
+});
+
+describe("AI address with credentials", () => {
+  it.each([
+    ["https://user:pw@api.example/v1", true],
+    ["https://token@api.example/v1", true],
+    ["https://api.example/v1?key=abc", true],
+    ["https://api.example/v1?api-version=2026-01&key=abc", true],
+    ["https://api.example/v1?api-version=2026-01", false],
+    ["https://api.example/v1?", false],
+    ["https://api.example/a@b/v1", false],
+    ["http://localhost:11434", false],
+    ["", false]
+  ])("%s: %s", (address, carries) => {
+    expect(hasUrlCredentials(address)).toBe(carries);
   });
 });
 

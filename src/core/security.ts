@@ -106,6 +106,9 @@ export function stripShareSecrets(text: string): string {
     });
 }
 
+/** Shown under the AI service title while the address carries credentials. The user decides; nothing is cut off. */
+export const AI_ADDRESS_CREDENTIALS = "地址里带有凭据（用户名、密码或参数），会随地址一起存进插件的 data.json。建议把密钥放进钥匙串，再从地址里删掉；保留也能照常使用。";
+
 export const UNSAFE_AI_ADDRESS = "AI 地址必须用 HTTPS，只有本机（localhost、127.0.0.1）可以用 HTTP；没有发送任何内容。";
 
 export function sanitizeDiagnostic(value: unknown, maxLength = 240): string {
@@ -126,8 +129,8 @@ export function sanitizeDiagnostic(value: unknown, maxLength = 240): string {
 }
 
 /**
- * An AI address without the user name, password, query and fragment it may carry: those can be keys, and the address is
- * saved in data.json. Anything else stays as typed, also while the address is still incomplete.
+ * An AI address without the user name, password, query and fragment it may carry: those can be keys, and the model list
+ * is saved under the address. Anything else stays as typed, also while the address is still incomplete.
  */
 export function withoutUrlCredentials(value: string): string {
   const base = value.replace(/[?#].*$/s, "");
@@ -143,6 +146,13 @@ export function withoutUrlCredentials(value: string): string {
   const slash = rest.indexOf("/");
   const at = parsed && slash >= 0 ? rest.slice(0, slash).lastIndexOf("@") : rest.lastIndexOf("@");
   return scheme + rest.slice(at + 1).replace(/^([^/:[]*):(?!\d*(?:\/|$))[^/]*/, "$1");
+}
+
+/** The address carries a user name, a password or parameters that may be a key; an API version alone does not count. */
+export function hasUrlCredentials(value: string): boolean {
+  const base = value.replace(/[?#].*$/s, "");
+  if (withoutUrlCredentials(base) !== base) return true;
+  return value.slice(base.length).split(/[?#&]/).some((part) => part && !/^api-version=/i.test(part));
 }
 
 /** HTTPS, or HTTP to this computer: the only addresses a key and post text may be sent to. */

@@ -23,6 +23,7 @@ const W = {
   cmdImport: { zh: "导入小红书公开链接", ja: "小紅書の公開リンクを取り込む", en: "Import public Xiaohongshu links" },
   cmdGuide: { zh: "打开快速开始说明", ja: "クイックスタートを開く", en: "Open the quick start guide" },
   dataUnreadable: { zh: "读不出设置文件（data.json），暂时用默认设置。覆盖它之前会先留一份副本。", ja: "設定ファイル（data.json）を読み込めないため、初期設定で動いています。上書きする前にコピーを残します。", en: "Evidence Inbox could not read its settings file (data.json) and runs on the default settings. A copy is kept before anything is saved over it." },
+  addressCredentials: { zh: "AI 地址里带有凭据，建议把密钥放进钥匙串。地址没有改动，照常能用。", ja: "AI のアドレスに認証情報が含まれています。キーはキーチェーンに保存することをおすすめします。アドレスは変更しておらず、そのまま使えます。", en: "The AI address carries credentials; the Keychain is a better place for the key. The address was not changed and keeps working." },
   dataNotSaved: { zh: "没有保存：设置文件（data.json）既读不出，也无法复制。", ja: "保存していません。設定ファイル（data.json）を読み込むこともコピーすることもできません。", en: "Not saved: the settings file (data.json) can be neither read nor copied." },
   dataBack: { zh: "设置文件又能读取了，已恢复原来的设置。刚才的改动请再做一次。", ja: "設定ファイルを再び読み込めました。保存済みの設定に戻したので、直前の変更をもう一度行ってください。", en: "The settings file can be read again. Your saved settings are back; please make your last change once more." },
   dataCopied: { zh: "读不出的设置文件已另存为：", ja: "読み込めなかった設定ファイルの保存先：", en: "The unreadable settings file was kept as:" },

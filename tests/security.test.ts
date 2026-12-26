@@ -5,8 +5,7 @@ import {
   platformBlockMessage,
   safeAiEndpoint,
   sanitizeDiagnostic,
-  stripUrlSecrets
-} from "../src/core/security";
+  stripUrlSecrets, withoutUrlCredentials } from "../src/core/security";
 import { isPublicNetworkAddress } from "../src/network/safe-get";
 
 describe("network and diagnostic safety", () => {
@@ -84,5 +83,24 @@ describe("platform block redirects", () => {
     expect(platformBlockMessage("https://evil.example/website-login/error?error_code=1")).toBeNull();
     expect(platformBlockMessage("https://www.xiaohongshu.com/user/profile/abc")).toBeNull();
     expect(platformBlockMessage("https://xhslink.com/website-login")).toBeNull();
+  });
+});
+
+describe("AI address without credentials", () => {
+  it.each([
+    ["https://api.example/v1", "https://api.example/v1"],
+    ["https://api.example/v1/", "https://api.example/v1/"],
+    ["http://localhost:11434", "http://localhost:11434"],
+    ["http://[::1]:1234/v1", "http://[::1]:1234/v1"],
+    ["https://api.example/a@b/v1", "https://api.example/a@b/v1"],
+    ["https://user:pw@api.example:8443/v1", "https://api.example:8443/v1"],
+    ["https://token@api.example/v1", "https://api.example/v1"],
+    ["https://user:pw@api.example/a@b", "https://api.example/a@b"],
+    ["https://api.example/v1?key=abc#t", "https://api.example/v1"],
+    ["https://user:p/w@api.example/v1", "https://api.example/v1"],
+    ["https://user:secret", "https://user"],
+    ["", ""]
+  ])("%s is saved as %s", (typed, saved) => {
+    expect(withoutUrlCredentials(typed)).toBe(saved);
   });
 });

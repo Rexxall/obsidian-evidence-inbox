@@ -7,7 +7,7 @@ import { EvidenceInboxOnboardingModal } from "./ui/onboarding-modal";
 import { EvidenceInboxSettingTab } from "./ui/settings-tab";
 import { decorateNoteZones } from "./ui/note-zones";
 import { createAiClient } from "./ai/kit";
-import { migrateAiSettings } from "./ai/migrate";
+import { cacheWithoutCredentials, migrateAiSettings } from "./ai/migrate";
 import { aiIsConfigured } from "./settings";
 import type { AiClient } from "./vendor/rex-ai-kit/index";
 
@@ -26,7 +26,9 @@ export default class EvidenceInboxPlugin extends Plugin {
     this.settings.ai = ai;
     // No network here: the client only sends requests from Check, Refresh or an import.
     this.ai = createAiClient(this.app.secretStorage, this.settings.modelCache);
-    if (loaded && changed) await this.saveSettings();
+    const cached = (loaded as { modelCache?: unknown } | null | undefined)?.modelCache;
+    const cacheChanged = JSON.stringify(cached) !== JSON.stringify(this.settings.modelCache);
+    if (loaded && (changed || cacheChanged)) await this.saveSettings();
     this.applyTidyProperties();
     this.addSettingTab(new EvidenceInboxSettingTab(this.app, this));
     this.registerMarkdownPostProcessor((element, context) => decorateNoteZones(element, context));
@@ -50,7 +52,7 @@ export default class EvidenceInboxPlugin extends Plugin {
   }
 
   async saveSettings(): Promise<void> {
-    if (this.ai) this.settings.modelCache = this.ai.cache.toJSON();
+    if (this.ai) this.settings.modelCache = cacheWithoutCredentials(this.ai.cache.toJSON());
     await this.saveData(this.settings);
   }
 

@@ -1,7 +1,7 @@
 import type { KnowledgeTemplateId } from "./types";
 import { normalizeVaultFolder } from "./core/paths";
 import { safeAiEndpoint } from "./core/security";
-import { DEFAULT_AI, readSlot, type AiServiceSlot } from "./ai/migrate";
+import { cacheWithoutCredentials, DEFAULT_AI, readSlot, type AiServiceSlot } from "./ai/migrate";
 import type { AiClient, ModelCacheData } from "./vendor/rex-ai-kit/index";
 
 export interface EvidenceInboxSettings {
@@ -67,7 +67,7 @@ export function normalizeSettings(value: unknown, configDir?: string): EvidenceI
     aiEnabled: booleanValue(loaded.aiEnabled, DEFAULT_SETTINGS.aiEnabled),
     // Old address, model and key fields are dropped here; main.ts turns them into `ai` with migrateAiSettings.
     ai: readSlot(loaded.ai) ?? { ...DEFAULT_AI },
-    ...(isModelCache(loaded.modelCache) ? { modelCache: loaded.modelCache } : {}),
+    ...(isModelCache(loaded.modelCache) ? { modelCache: cacheWithoutCredentials(loaded.modelCache) } : {}),
     userContext: typeof loaded.userContext === "string" ? loaded.userContext.trim().slice(0, 4_000) : "",
     noteCssClass: typeof loaded.noteCssClass === "string" ? loaded.noteCssClass.trim() : "",
     serifNumbers: loaded.serifNumbers !== false,

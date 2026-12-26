@@ -1,4 +1,4 @@
-import { safeAiEndpoint } from "../core/security";
+import { safeAiEndpoint, withoutUrlCredentials } from "../core/security";
 import {
   defaultModel,
   getProvider,
@@ -6,7 +6,8 @@ import {
   resolveProvider,
   slotFromEndpoint,
   type AiSlot,
-  type KeyStore
+  type KeyStore,
+  type ModelCacheData
 } from "../vendor/rex-ai-kit/index";
 
 /** The AI slot the plugin stores. Never holds the key, only the Keychain name. */
@@ -48,7 +49,22 @@ export function readSlot(value: unknown): AiServiceSlot | null {
   if (secretName) slot.secretName = secretName;
   if (baseUrl) slot.baseUrl = baseUrl;
   if (grantExpiry) slot.grantExpiry = grantExpiry;
-  return slot;
+  return withoutCredentials(slot);
+}
+
+/** The slot as it may be saved. For a program on this computer the field holds its path, which stays as it is. */
+export function withoutCredentials(slot: AiServiceSlot): AiServiceSlot {
+  if (!slot.baseUrl || getProvider(slot.provider)?.localAgent) return slot;
+  const baseUrl = withoutUrlCredentials(slot.baseUrl);
+  return baseUrl === slot.baseUrl ? slot : { ...slot, baseUrl: baseUrl || undefined };
+}
+
+/** Model lists are kept under "provider|address"; the address is saved without credentials there too. */
+export function cacheWithoutCredentials(cache: ModelCacheData): ModelCacheData {
+  return Object.fromEntries(Object.entries(cache).map(([key, entry]) => {
+    const at = key.indexOf("|") + 1;
+    return [at ? key.slice(0, at) + withoutUrlCredentials(key.slice(at)) : key, entry];
+  }));
 }
 
 /**
@@ -79,7 +95,8 @@ export function migrateAiSettings(saved: unknown, store: Store): { ai: AiService
       : withModel(slotFromEndpoint({ url, model, secretName: LEGACY_SECRET_NAME }));
   }
 
-  let changed = hasLegacy || (!current && Object.keys(raw).length > 0);
+  const savedUrl = (raw.ai as { baseUrl?: unknown } | null | undefined)?.baseUrl;
+  let changed = hasLegacy || (current !== null && typeof savedUrl === "string" && savedUrl.trim() !== (current.baseUrl ?? "")) || (!current && Object.keys(raw).length > 0);
   if (plainKey) {
     moveKey(ai, plainKey, store);
     changed = true;

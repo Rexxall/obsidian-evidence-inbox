@@ -89,4 +89,24 @@ describe("AI settings migration", () => {
     expect(changed).toBe(false);
     expect(store.map.size).toBe(1);
   });
+
+  it("keeps a Keychain name the user chose, and never puts the shared key beside a custom address", () => {
+    const store = keychain({ "openai-api-key": "sk-shared", "custom-ai-api-key": "sk-shared-custom" });
+    for (const ai of [
+      { provider: "openai", model: "m", secretName: "my-proxy-key", baseUrl: "https://proxy.example/v1" },
+      { provider: "openai", model: "m", secretName: "my-own-key" },
+      { provider: "custom", model: "m", secretName: LEGACY_SECRET_NAME, baseUrl: "https://proxy.example/v1" }
+    ]) expect(migrateAiSettings({ ai }, store)).toEqual({ ai, changed: false });
+  });
+
+  it("removes credentials from a saved address and asks to save", () => {
+    const { ai, changed } = migrateAiSettings({ ai: { provider: "custom", model: "m", baseUrl: "https://user:pw@proxy.example/v1?api_key=x#f" } }, keychain());
+    expect(ai.baseUrl).toBe("https://proxy.example/v1");
+    expect(changed).toBe(true);
+  });
+
+  it("leaves the path of a program on this computer alone", () => {
+    const ai = { provider: "claude-code", model: "haiku", baseUrl: "/opt/node@22/bin/claude" };
+    expect(migrateAiSettings({ ai }, keychain())).toEqual({ ai, changed: false });
+  });
 });

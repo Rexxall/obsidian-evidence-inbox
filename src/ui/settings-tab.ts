@@ -6,7 +6,7 @@ import { feedbackUrl, platformName, type FeedbackKind } from "../core/feedback";
 import { normalizeVaultFolder } from "../core/paths";
 import { UNSAFE_AI_ADDRESS } from "../core/security";
 import { AI_LANG } from "../ai/kit";
-import type { AiServiceSlot } from "../ai/migrate";
+import { withoutCredentials, type AiServiceSlot } from "../ai/migrate";
 import { renderAiSettings } from "../vendor/rex-ai-kit/settingsUI";
 import type { KnowledgeTemplateId } from "../types";
 import { createObsidianPicker } from "./obsidian-picker";
@@ -235,7 +235,7 @@ export class EvidenceInboxSettingTab extends PluginSettingTab {
 
   /** Saves the AI slot changed on its own page and refreshes the entry's value and warning. */
   async saveAi(slot: AiServiceSlot): Promise<void> {
-    this.owner.settings.ai = slot;
+    this.owner.settings.ai = withoutCredentials(slot);
     await this.owner.saveSettings();
     this.update();
   }

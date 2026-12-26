@@ -125,6 +125,26 @@ export function sanitizeDiagnostic(value: unknown, maxLength = 240): string {
   return (sanitized || "Unknown error").slice(0, maxLength);
 }
 
+/**
+ * An AI address without the user name, password, query and fragment it may carry: those can be keys, and the address is
+ * saved in data.json. Anything else stays as typed, also while the address is still incomplete.
+ */
+export function withoutUrlCredentials(value: string): string {
+  const base = value.replace(/[?#].*$/s, "");
+  const scheme = base.match(/^[a-z][a-z0-9+.-]*:\/\//i)?.[0] ?? "";
+  const rest = base.slice(scheme.length);
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(base);
+  } catch {
+    // Not an address yet, for example "https://name:pass" before its "@".
+  }
+  if (parsed && !parsed.username && !parsed.password) return base;
+  const slash = rest.indexOf("/");
+  const at = parsed && slash >= 0 ? rest.slice(0, slash).lastIndexOf("@") : rest.lastIndexOf("@");
+  return scheme + rest.slice(at + 1).replace(/^([^/:[]*):(?!\d*(?:\/|$))[^/]*/, "$1");
+}
+
 /** HTTPS, or HTTP to this computer: the only addresses a key and post text may be sent to. */
 export function safeAiEndpoint(value: string): URL | null {
   try {

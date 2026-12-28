@@ -87,7 +87,7 @@ Only archive content you are entitled to keep, and keep the source link.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
-`styles.css` is generated. Edit `styles/plugin.css` (or the shared `styles/apple-kit.css`, the same in all of my plugins) and run `pnpm run styles`.
+`styles.css` is generated. Edit `src/styles/plugin.css` (or the shared `src/styles/apple-kit.css`, the same in all of my plugins) and run `pnpm run styles`.
 
 ## Changelog
 
@@ -337,7 +337,7 @@ pnpm test
 pnpm run build
 ```
 
-每次推送到 `main` 和每个 PR 都由 CI 跑这四步，并检查提交的 `styles.css` 与构建结果一致。贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+每次推送到 `main` 和每个 PR 都由 CI 跑这四步，并检查提交的 `styles.css` 与构建结果一致。贡献方式见 [CONTRIBUTING.md](.github/CONTRIBUTING.md)。
 
 自动化测试覆盖：
 

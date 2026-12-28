@@ -1,6 +1,8 @@
 # Notes for coding agents
 
-CI (`.github/workflows/ci.yml`) runs the checks below on every push to `main` and every pull request; run them locally before you push. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and pull requests. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the modules and [docs/PRD.md](docs/PRD.md) the scope. This page lists the rules a change must keep that the code does not make obvious.
+CI (`.github/workflows/ci.yml`) runs the checks below on every push to `main` and every pull request; run them locally before you push. [CONTRIBUTING.md](.github/CONTRIBUTING.md) covers setup and pull requests. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the modules and [docs/PRD.md](docs/PRD.md) the scope. This page lists the rules a change must keep that the code does not make obvious.
+
+Keep the repository root to what a visitor or a tool needs there: source in `src/`, tests in `tests/`, scripts and tool configuration in `tools/`, documents in `docs/`.
 
 ## Before you call a change done
 
@@ -16,8 +18,8 @@ Add or update a test in `tests/` for every behaviour change. Tests run in Node w
 
 ## Generated or shared files: do not edit by hand
 
-- `styles.css` is built by `styles/build.mjs` (part of `pnpm run build`). Edit `styles/plugin.css`, run `pnpm run styles`, commit both.
-- `styles/apple-kit.css` and `styles/ap-signature.css` are the same file in several plugins. Put plugin rules in `styles/plugin.css`.
+- `styles.css` is built by `src/styles/build.mjs` (part of `pnpm run build`). Edit `src/styles/plugin.css`, run `pnpm run styles`, commit both.
+- `src/styles/apple-kit.css` and `src/styles/ap-signature.css` are the same file in several plugins. Put plugin rules in `src/styles/plugin.css`.
 - `src/vendor/rex-ai-kit/` is generated from the upstream rex-ai-kit library ("Do not edit here"). Describe a needed change in an issue instead.
 - `main.js` is a build output and is not committed.
 
@@ -44,7 +46,7 @@ Do not change `version` in `manifest.json`, `package.json` or `versions.json`, a
 
 - `onload` only reads settings and registers things; keep it that way. The reading-view post-processor (`decorateNoteZones`) returns at once for notes without `evidence_inbox_version` and only reads the section it is given.
 - Nothing opens on startup. The quick start opens from the import window, a command or settings; do not add a startup or update modal.
-- `:has()` is used once, scoped to the small properties list and keyed on one attribute (see the comment in `styles/plugin.css`). Do not add `:has()` on large containers.
+- `:has()` is used once, scoped to the small properties list and keyed on one attribute (see the comment in `src/styles/plugin.css`). Do not add `:has()` on large containers.
 - Colours come from Obsidian's variables; the glass kit turns solid under *Reduce transparency* and *Increase contrast*, and motion stops under `prefers-reduced-motion`. Keep all three.
 
 ## Languages

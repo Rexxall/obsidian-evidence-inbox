@@ -5,12 +5,12 @@
   "main": "main.js",
   "type": "module",
   "scripts": {
-    "build": "node styles/build.mjs && node esbuild.config.mjs production",
-    "styles": "node styles/build.mjs",
-    "dev": "node esbuild.config.mjs",
-    "test": "vitest run",
+    "build": "node src/styles/build.mjs && node tools/build.mjs production",
+    "styles": "node src/styles/build.mjs",
+    "dev": "node tools/build.mjs",
+    "test": "vitest run --config tests/vitest.config.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
+    "lint": "eslint -c tools/eslint.config.mjs src",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run build"
   },
   "keywords": [

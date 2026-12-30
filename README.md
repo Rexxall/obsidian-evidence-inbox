@@ -91,6 +91,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PRD.md](docs/PRD.md).
 
 ## Changelog
 
+**0.7.1**
+
+- Settings that cannot be read are never overwritten, saved pictures survive a moved image folder, and the shared AI key is never used for a custom address. See *0.7.1* in [CHANGELOG.md](CHANGELOG.md).
+
 **0.7.0**
 
 - Refreshing a note keeps your writing and formatting in place, incomplete posts are marked `partial`, and AI requests need HTTPS unless they stay on this computer. See *0.7.0* in [CHANGELOG.md](CHANGELOG.md).
@@ -148,7 +152,7 @@ Full notes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-`0.7.0 beta`. CI runs the automated tests (synthetic page fixtures) and the official Obsidian ESLint rules on every push and pull request. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
+`0.7.1 beta`. CI runs the automated tests (synthetic page fixtures) and the official Obsidian ESLint rules on every push and pull request. The 30-sample check on real public posts described in [docs/TEST_SAMPLES.md](docs/TEST_SAMPLES.md) has not been run yet, so real-world success rates are not claimed. Mobile is untested.
 
 <details>
 <summary><b>Use it from your AI agent</b></summary>

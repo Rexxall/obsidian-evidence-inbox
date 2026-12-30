@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
 
+- Settings that cannot be read are never overwritten: the file is copied before the first save, or left alone, and your settings come back when the file is whole again.
+- Pictures: a replaced picture is stored once, a picture-only post fetches its pictures again after a first failure, and saved pictures are kept when the image folder moves or cannot be made.
+- Cancelling an import during the last picture no longer starts AI, and a note deleted after its preview is not sent.
+- The shared AI key is never used for a custom address, and a key name you chose stays. An AI address with a user name, password or parameter in it is kept as typed, with a warning.
+- Error and captcha boxes inside a hidden part of the page no longer stop an import.
 - Recommended models are up to date: Claude Sonnet 5.6, Claude Opus 5.6 and GPT-6.2 Sol. When a service lists a newer version of a recommended model, that one is recommended instead. A model you already chose stays as it is.
 
 ## 0.7.0
